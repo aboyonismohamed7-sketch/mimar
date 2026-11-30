@@ -18,6 +18,8 @@ export type State = {
   selectedRoomId: string | null;
   settings: Settings;
   apiKey: string;
+  /** Which AI service the key belongs to */
+  provider: 'gemini' | 'claude';
   model: string;
   underlays: Record<string, Underlay>;
   /** The uploaded plan file per project, kept for the AI to read */
@@ -49,7 +51,8 @@ let state: State = {
   selectedRoomId: null,
   settings: { ...DEFAULT_SETTINGS, ...saved.settings, prices: { ...DEFAULT_SETTINGS.prices, ...saved.settings?.prices } },
   apiKey: saved.apiKey ?? '',
-  model: saved.model ?? 'claude-sonnet-5-5',
+  provider: saved.provider ?? (saved.apiKey?.startsWith('sk-ant-') ? 'claude' : 'gemini'),
+  model: saved.model ?? (saved.apiKey?.startsWith('sk-ant-') ? 'claude-sonnet-5-5' : 'gemini-flash-latest'),
   underlays: {},
   planFiles: {},
   toast: null,
@@ -69,10 +72,10 @@ export function setState(patch: Partial<State> | ((s: State) => Partial<State>))
   clearTimeout(saveTimer);
   saveTimer = setTimeout(() => {
     try {
-      const { lang, projects, settings, apiKey, model } = state;
+      const { lang, projects, settings, apiKey, model, provider } = state;
       // Chats are saved without attachments (too large for storage).
       const chats = Object.fromEntries(Object.entries(state.chats).map(([k, v]) => [k, v.slice(-30).map((m) => ({ ...m, files: undefined }))]));
-      localStorage.setItem(LS, JSON.stringify({ lang, projects, settings, apiKey, model, chats }));
+      localStorage.setItem(LS, JSON.stringify({ lang, projects, settings, apiKey, model, provider, chats }));
     } catch {
       /* storage full or blocked: keep working in memory */
     }

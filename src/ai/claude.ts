@@ -36,6 +36,37 @@ export async function callClaude(opts: { key: string; model: string; system: str
   return (json.content as { type: string; text?: string }[]).filter((c) => c.type === 'text').map((c) => c.text).join('\n');
 }
 
+/** Google Gemini (has a free tier with an AI Studio key, no card). Same messages, different wire format. */
+export async function callGemini(opts: { key: string; model: string; system: string; messages: ChatMsg[]; maxTokens?: number }): Promise<string> {
+  const contents = opts.messages.map((m) => ({
+    role: m.role === 'assistant' ? 'model' : 'user',
+    parts: [...(m.files ?? []).map((f) => ({ inline_data: { mime_type: f.mime, data: f.data } })), { text: m.text || '.' }],
+  }));
+  const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(opts.model)}:generateContent`;
+  const res = await fetch(url, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', 'x-goog-api-key': opts.key },
+    body: JSON.stringify({
+      systemInstruction: { parts: [{ text: opts.system }] },
+      contents,
+      generationConfig: { maxOutputTokens: opts.maxTokens ?? 4096, temperature: 0.4 },
+    }),
+  });
+  const json = await res.json().catch(() => null);
+  if (!res.ok) throw new Error(json?.error?.message ?? `HTTP ${res.status}`);
+  const parts = (json?.candidates?.[0]?.content?.parts ?? []) as { text?: string }[];
+  const text = parts.map((x) => x.text ?? '').join('');
+  if (!text) throw new Error(json?.candidates?.[0]?.finishReason ?? json?.promptFeedback?.blockReason ?? 'empty reply');
+  return text;
+}
+
+export type Provider = 'gemini' | 'claude';
+export const DEFAULT_MODEL: Record<Provider, string> = { gemini: 'gemini-flash-latest', claude: 'claude-sonnet-5-5' };
+
+export function callAI(provider: Provider, opts: Parameters<typeof callClaude>[0]) {
+  return provider === 'gemini' ? callGemini(opts) : callClaude(opts);
+}
+
 const LANG_NAME: Record<Lang, string> = { ar: 'Arabic (Levantine/Palestinian dialect is welcome)', he: 'Hebrew', en: 'English' };
 
 export function systemPrompt(p: Project, s: Settings, lang: Lang): string {

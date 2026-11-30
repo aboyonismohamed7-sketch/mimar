@@ -1,4 +1,5 @@
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
+import { DEFAULT_MODEL, type Provider } from './ai/claude';
 import { ask } from './ai/run';
 import { DICTS, LANG_LABEL, LANGS, RTL, type Dict, type Lang } from './i18n';
 import { totalArea } from './model/geometry';
@@ -160,22 +161,41 @@ function Workspace({ t, lang }: { t: Dict; lang: Lang }) {
 function SettingsModal({ t, lang }: { t: Dict; lang: Lang }) {
   const key = useApp((s) => s.apiKey);
   const model = useApp((s) => s.model);
+  const provider = useApp((s) => s.provider);
+  const [pv, setPv] = useState<Provider>(provider);
   const [k, setK] = useState(key);
   const [m, setM] = useState(model);
   const close = () => setState({ showSettings: false });
+  const pick = (x: Provider) => {
+    setPv(x);
+    setM(DEFAULT_MODEL[x]);
+    if (x !== provider) setK('');
+  };
   return (
     <div role="dialog" aria-modal="true" aria-labelledby="set-title" className="fixed inset-0 z-50 flex items-end justify-center bg-black/60 p-3 sm:items-center" onClick={close}>
-      <div className="w-full max-w-md rounded-3xl border border-white/10 bg-[#121722] p-5" onClick={(e) => e.stopPropagation()}>
+      <div className="max-h-[92dvh] w-full max-w-md overflow-y-auto rounded-3xl border border-white/10 bg-[#121722] p-5" onClick={(e) => e.stopPropagation()}>
         <h2 id="set-title" className="mb-4 text-xl font-bold">{t.common.settings}</h2>
         <Field label={t.common.language}><LangSwitch lang={lang} /></Field>
         <h3 className="mt-5 mb-2 font-semibold">{t.ai.keyTitle}</h3>
-        <div className="grid gap-3">
-          <Field label={t.ai.keyLabel}><input className="input" type="password" autoComplete="off" value={k} onChange={(e) => setK(e.target.value.trim())} placeholder="sk-ant-…" dir="ltr" /></Field>
-          <p className="text-xs leading-relaxed text-muted">{t.ai.keyHelp}</p>
+        <div className="grid gap-2">
+          {(['gemini', 'claude'] as Provider[]).map((x) => (
+            <button key={x} type="button" aria-pressed={pv === x} onClick={() => pick(x)}
+              className={`flex min-h-14 items-center justify-between gap-3 rounded-2xl px-4 text-start ${pv === x ? 'bg-[#f0a63a]/15 ring-2 ring-[#f0a63a]' : 'bg-white/[0.04] ring-1 ring-white/10'}`}>
+              <span>
+                <span className="block font-semibold">{x === 'gemini' ? 'Google Gemini' : 'Anthropic Claude'}</span>
+                <span className="block text-xs text-muted">{x === 'gemini' ? t.ai.geminiNote : t.ai.claudeNote}</span>
+              </span>
+              {x === 'gemini' && <span className="rounded-full bg-[#7ee2b8]/20 px-2.5 py-1 text-xs font-bold text-[#7ee2b8]">{t.ai.free}</span>}
+            </button>
+          ))}
+        </div>
+        <div className="mt-3 grid gap-3">
+          <Field label={t.ai.keyLabel}><input className="input" type="password" autoComplete="off" value={k} onChange={(e) => setK(e.target.value.trim())} placeholder={pv === 'gemini' ? 'AIza…' : 'sk-ant-…'} dir="ltr" /></Field>
+          <p className="text-xs leading-relaxed text-muted">{pv === 'gemini' ? t.ai.geminiHelp : t.ai.keyHelp}</p>
           <Field label={t.ai.model}><input className="input" value={m} onChange={(e) => setM(e.target.value.trim())} dir="ltr" /></Field>
         </div>
         <div className="mt-5 flex gap-2">
-          <Btn primary icon="check" className="flex-1" onClick={() => { setState({ apiKey: k, model: m || 'claude-sonnet-5-5', showSettings: false }); }}>{t.ai.save}</Btn>
+          <Btn primary icon="check" className="flex-1" onClick={() => setState({ apiKey: k, provider: pv, model: m || DEFAULT_MODEL[pv], showSettings: false })}>{t.ai.save}</Btn>
           <Btn onClick={close}>{t.common.cancel}</Btn>
         </div>
       </div>

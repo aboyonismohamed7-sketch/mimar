@@ -1,6 +1,6 @@
 import { DICTS } from '../i18n';
 import { currentProject, getState, setState, updateProject, type AiFile, type ChatMsg } from '../store';
-import { applyActions, callClaude, systemPrompt } from './claude';
+import { applyActions, callAI, systemPrompt } from './claude';
 
 /** Sends a message to the assistant for the open project, applies any changes, and stores the reply. */
 export async function ask(text: string, files: AiFile[] = []): Promise<void> {
@@ -22,7 +22,7 @@ export async function ask(text: string, files: AiFile[] = []): Promise<void> {
     const history = (getState().chats[p.id] ?? []).filter((m) => !m.error).slice(-12);
     const msgs = history.map((m, i) => (i === history.length - 1 ? m : { ...m, files: undefined }));
     if (msgs[0]?.role === 'assistant') msgs.shift();
-    const reply = await callClaude({ key: s.apiKey, model: s.model, system: systemPrompt(currentProject()!, s.settings, s.lang), messages: msgs, maxTokens: 6000 });
+    const reply = await callAI(s.provider, { key: s.apiKey, model: s.model, system: systemPrompt(currentProject()!, s.settings, s.lang), messages: msgs, maxTokens: 6000 });
     const next = applyActions(currentProject()!, reply);
     if (next) updateProject(() => next);
     push({ role: 'assistant', text: reply, applied: !!next });
