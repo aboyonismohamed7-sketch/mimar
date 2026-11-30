@@ -13,6 +13,8 @@ export type Room = {
   w: number; // along x
   d: number; // along y
   style?: StyleId;
+  /** Floor index: 0 = ground. Missing means 0. */
+  floor?: number;
 };
 
 export type Opening = {

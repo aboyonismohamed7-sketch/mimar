@@ -121,7 +121,25 @@ export function junctions(walls: Wall[], maxSpan: number): { x: number; y: numbe
 }
 
 export const roomArea = (r: Room) => r.w * r.d;
-export const totalArea = (p: Project) => p.rooms.reduce((s, r) => s + roomArea(r), 0);
+export const floorOf = (r: Room) => r.floor ?? 0;
+
+/** Rooms of one floor. An upper floor with no rooms of its own repeats the ground floor (a "typical" floor). */
+export function floorRooms(p: Project, f: number): Room[] {
+  const own = p.rooms.filter((r) => floorOf(r) === f);
+  if (own.length || f === 0) return own;
+  return p.rooms.filter((r) => floorOf(r) === 0);
+}
+
+export function floorOpenings(p: Project, f: number): Opening[] {
+  const ids = new Set(floorRooms(p, f).map((r) => r.id));
+  return p.openings.filter((o) => ids.has(o.roomId));
+}
+
+/** True when this floor has its own rooms (not a repeat of the ground floor). */
+export const hasOwnFloor = (p: Project, f: number) => f === 0 || p.rooms.some((r) => floorOf(r) === f);
+
+export const floorArea = (p: Project, f: number) => floorRooms(p, f).reduce((s, r) => s + roomArea(r), 0);
+export const totalArea = (p: Project) => Array.from({ length: Math.max(1, p.floors) }, (_, f) => floorArea(p, f)).reduce((a, b) => a + b, 0);
 
 /** Rooms that overlap each other (a plan error worth flagging). */
 export function overlaps(rooms: Room[]): [string, string][] {

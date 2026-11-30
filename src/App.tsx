@@ -3,7 +3,7 @@ import { ask } from './ai/run';
 import { DICTS, LANG_LABEL, LANGS, RTL, type Dict, type Lang } from './i18n';
 import { totalArea } from './model/geometry';
 import { takeoff } from './model/quantities';
-import { emptyProject, sampleProject } from './model/sample';
+import { emptyProject, sampleVilla } from './model/sample';
 import type { Project } from './model/types';
 import { currentProject, getState, setState, useApp, type Tab } from './store';
 import { fileToAi } from './ui/Assistant';
@@ -12,7 +12,7 @@ import Landing from './ui/Landing';
 import { money } from './ui/Quantities';
 
 const PlanEditor = lazy(() => import('./ui/PlanEditor'));
-const House3D = lazy(() => import('./three/House3D'));
+const View3D = lazy(() => import('./ui/View3D'));
 const Quantities = lazy(() => import('./ui/Quantities'));
 const DesignStudio = lazy(() => import('./ui/DesignStudio'));
 const Assistant = lazy(() => import('./ui/Assistant'));
@@ -66,8 +66,8 @@ export function newProject(t: Dict) {
 }
 
 export function openSample() {
-  const existing = getState().projects.find((p) => p.id === 'sample');
-  openProject(existing ?? sampleProject(getState().lang));
+  const existing = getState().projects.find((p) => p.id === 'villa');
+  openProject(existing ?? sampleVilla(getState().lang));
 }
 
 const TABS: { id: Tab; icon: string }[] = [
@@ -81,7 +81,6 @@ const TABS: { id: Tab; icon: string }[] = [
 function Workspace({ t, lang }: { t: Dict; lang: Lang }) {
   const p = useApp((s) => currentProject(s));
   const tab = useApp((s) => s.tab);
-  const d3 = useApp((s) => s.d3);
   const settings = useApp((s) => s.settings);
   const planFile = useApp((s) => (p ? s.planFiles[p.id] : undefined));
   const fileRef = useRef<HTMLInputElement>(null);
@@ -111,20 +110,23 @@ function Workspace({ t, lang }: { t: Dict; lang: Lang }) {
         <Btn icon="gear" label={t.common.settings} onClick={() => setState({ showSettings: true })} />
       </header>
 
-      <main className="relative min-h-0 flex-1">
+      <div className="flex min-h-0 flex-1">
+      <nav aria-label="Sections" className="hidden w-[92px] flex-none flex-col gap-1 border-e border-white/5 bg-[#0b0f16] p-2 lg:flex">
+        {TABS.map(({ id, icon }) => {
+          const on = id === tab;
+          return (
+            <button key={id} type="button" aria-current={on ? 'page' : undefined} onClick={() => setState({ tab: id })} title={t.tabs[id]}
+              className={`flex min-h-[68px] flex-col items-center justify-center gap-1.5 rounded-2xl text-xs font-semibold transition-colors ${on ? 'bg-[#f0a63a]/15 text-[#ffcf7a] ring-1 ring-[#f0a63a]/40' : 'text-muted hover:bg-white/5 hover:text-text'}`}>
+              <Icon name={icon} size={22} />
+              {t.tabs[id]}
+            </button>
+          );
+        })}
+      </nav>
+      <main className="relative min-h-0 min-w-0 flex-1">
         <Suspense fallback={<div className="flex h-full items-center justify-center text-muted">{t.common.loading}</div>}>
           {tab === 'plan' && <PlanEditor p={p} t={t} onAiRead={aiRead} />}
-          {tab === 'd3' && (
-            <div className="relative h-full">
-              <House3D p={p} opts={d3} className="h-full" />
-              <div className="absolute inset-x-3 top-3 flex flex-wrap gap-2">
-                {(['roof', 'labels', 'furniture'] as const).map((k) => (
-                  <Btn key={k} active={d3[k]} onClick={() => setState((s) => ({ d3: { ...s.d3, [k]: !s.d3[k] } }))}>{t.d3[k]}</Btn>
-                ))}
-              </div>
-              <div className="pointer-events-none absolute inset-x-0 bottom-3 text-center text-xs text-muted">{t.d3.hint}</div>
-            </div>
-          )}
+          {tab === 'd3' && <View3D p={p} t={t} lang={lang} />}
           {tab === 'qty' && <div className="h-full overflow-y-auto" data-lenis-prevent><Quantities p={p} t={t} lang={lang} /></div>}
           {tab === 'design' && <DesignStudio p={p} t={t} />}
           {tab === 'ai' && <Assistant p={p} t={t} />}
@@ -132,8 +134,9 @@ function Workspace({ t, lang }: { t: Dict; lang: Lang }) {
         <input ref={fileRef} type="file" accept="application/pdf,image/*" className="hidden"
           onChange={async (e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) ask(t.ai.readPlanPrompt, [await fileToAi(f)]); }} />
       </main>
+      </div>
 
-      <nav aria-label="Sections" className="flex-none border-t border-white/5 bg-[#0b0f16]/95 pb-[env(safe-area-inset-bottom)] backdrop-blur-xl">
+      <nav aria-label="Sections" className="flex-none border-t lg:hidden border-white/5 bg-[#0b0f16]/95 pb-[env(safe-area-inset-bottom)] backdrop-blur-xl">
         <ul className="mx-auto grid max-w-2xl grid-cols-5">
           {TABS.map(({ id, icon }) => {
             const on = id === tab;

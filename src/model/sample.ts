@@ -1,4 +1,4 @@
-import type { Project } from './types';
+import type { Opening, Project, Room } from './types';
 
 const NAMES = {
   en: { name: 'Sample apartment', liv: 'Living', kit: 'Kitchen', din: 'Dining', cor: 'Corridor', mb: 'Master bedroom', bth1: 'Bath', bth2: 'Guest WC', b2: 'Bedroom 2', bal: 'Balcony' },
@@ -53,4 +53,87 @@ function sampleBase(): Project {
 
 export function emptyProject(name: string): Project {
   return { id: Math.random().toString(36).slice(2, 9), name, floors: 1, floorHeight: 3, style: 'modern', updatedAt: Date.now(), rooms: [], openings: [] };
+}
+
+const VILLA_NAMES = {
+  en: { name: 'Sample villa (2 floors)', liv: 'Living', kit: 'Kitchen', hall: 'Hall & stairs', maj: 'Guest room', ent: 'Entrance', wc: 'Guest WC', off: 'Office',
+    mb: 'Master bedroom', mbth: 'Master bath', drs: 'Dressing', b2: 'Bedroom 2', hall1: 'Upper hall', b3: 'Bedroom 3', bth2: 'Bath', fam: 'Family room', bal: 'Balcony' },
+  ar: { name: 'فيلا نموذجية (طابقين)', liv: 'الصالون', kit: 'المطبخ', hall: 'الصالة والدرج', maj: 'المجلس', ent: 'المدخل', wc: 'حمّام الضيوف', off: 'المكتب',
+    mb: 'غرفة النوم الرئيسية', mbth: 'حمّام رئيسي', drs: 'غرفة الملابس', b2: 'غرفة نوم 2', hall1: 'صالة الطابق الأول', b3: 'غرفة نوم 3', bth2: 'الحمّام', fam: 'الصالة العائلية', bal: 'البلكونة' },
+  he: { name: 'וילה לדוגמה (2 קומות)', liv: 'סלון', kit: 'מטבח', hall: 'מבואה ומדרגות', maj: 'חדר אורחים', ent: 'כניסה', wc: 'שירותי אורחים', off: 'משרד',
+    mb: 'חדר שינה הורים', mbth: 'מקלחת הורים', drs: 'חדר ארונות', b2: 'חדר שינה 2', hall1: 'מבואה עליונה', b3: 'חדר שינה 3', bth2: 'אמבטיה', fam: 'חדר משפחה', bal: 'מרפסת' },
+};
+
+/** A two-floor villa (~220 m²): living spaces downstairs, bedrooms upstairs. */
+export function sampleVilla(lang: 'en' | 'ar' | 'he' = 'en'): Project {
+  const n = VILLA_NAMES[lang];
+  const R = (id: keyof typeof n, type: Room['type'], x: number, y: number, w: number, d: number, floor: number, style: Project['style'] = 'modern'): Room =>
+    ({ id, name: n[id], type, x, y, w, d, floor, style });
+  const O = (id: string, roomId: string, side: Opening['side'], offset: number, kind: Opening['kind'], width = kind === 'door' ? 0.9 : 1.6, height = kind === 'door' ? 2.1 : 1.4, sill = kind === 'door' ? 0 : 0.9): Opening =>
+    ({ id, roomId, side, offset, width, height, sill, kind });
+  return {
+    id: 'villa',
+    name: n.name,
+    floors: 2,
+    floorHeight: 3.2,
+    style: 'modern',
+    updatedAt: Date.now(),
+    rooms: [
+      R('liv', 'living', 0, 0, 6, 5, 0),
+      R('kit', 'kitchen', 6, 0, 5, 5, 0),
+      R('hall', 'corridor', 0, 5, 11, 1.6, 0),
+      R('maj', 'living', 0, 6.6, 4.5, 3.4, 0, 'oriental'),
+      R('ent', 'corridor', 4.5, 6.6, 2, 3.4, 0),
+      R('wc', 'bath', 6.5, 6.6, 1.5, 3.4, 0, 'minimal'),
+      R('off', 'office', 8, 6.6, 3, 3.4, 0),
+      R('mb', 'bedroom', 0, 0, 5.5, 5, 1, 'scandi'),
+      R('mbth', 'bath', 5.5, 0, 2, 3, 1, 'minimal'),
+      R('drs', 'storage', 5.5, 3, 2, 2, 1),
+      R('b2', 'bedroom', 7.5, 0, 3.5, 5, 1, 'scandi'),
+      R('hall1', 'corridor', 0, 5, 11, 1.6, 1),
+      R('b3', 'bedroom', 0, 6.6, 4.5, 3.4, 1, 'scandi'),
+      R('bth2', 'bath', 4.5, 6.6, 2, 3.4, 1, 'minimal'),
+      R('fam', 'living', 6.5, 6.6, 4.5, 3.4, 1),
+      R('bal', 'balcony', 0, -1.6, 5.5, 1.6, 1),
+    ],
+    openings: [
+      // ground floor
+      O('g1', 'liv', 'n', 3, 'window', 3, 1.6, 0.8),
+      O('g2', 'liv', 'w', 2.5, 'window', 1.8),
+      O('g3', 'liv', 's', 3, 'door', 1.6, 2.2),
+      O('g4', 'kit', 'n', 2.5, 'window', 2),
+      O('g5', 'kit', 'e', 2.5, 'window', 1.4),
+      O('g6', 'kit', 's', 2.5, 'door', 1.2, 2.2),
+      O('g7', 'maj', 'w', 1.7, 'window', 1.6),
+      O('g8', 'maj', 's', 2.25, 'window', 2),
+      O('g9', 'maj', 'n', 2.25, 'door', 1, 2.2),
+      O('g10', 'ent', 's', 1, 'door', 1.6, 2.4),
+      O('g11', 'ent', 'n', 1, 'door', 1.4, 2.4),
+      O('g12', 'wc', 'n', 0.75, 'door', 0.8),
+      O('g13', 'wc', 's', 0.75, 'window', 0.6, 0.6, 1.6),
+      O('g14', 'off', 'n', 1.5, 'door'),
+      O('g15', 'off', 's', 1.5, 'window', 1.6),
+      O('g16', 'off', 'e', 1.7, 'window', 1.2),
+      O('g17', 'hall', 'w', 0.8, 'window', 0.9),
+      // first floor
+      O('f1', 'mb', 'n', 2.75, 'door', 2, 2.3),
+      O('f2', 'mb', 'w', 2.5, 'window', 1.6),
+      O('f3', 'mb', 's', 2.75, 'door'),
+      O('f4', 'mbth', 'w', 1.5, 'door', 0.8),
+      O('f5', 'mbth', 'n', 1, 'window', 0.8, 0.6, 1.5),
+      O('f6', 'drs', 'w', 1, 'door', 0.8),
+      O('f7', 'b2', 'n', 1.75, 'window', 1.6),
+      O('f8', 'b2', 'e', 2.5, 'window', 1.4),
+      O('f9', 'b2', 's', 1.75, 'door'),
+      O('f10', 'b3', 'n', 2.25, 'door'),
+      O('f11', 'b3', 's', 2.25, 'window', 1.8),
+      O('f12', 'b3', 'w', 1.7, 'window', 1.2),
+      O('f13', 'bth2', 'n', 1, 'door', 0.8),
+      O('f14', 'bth2', 's', 1, 'window', 0.6, 0.6, 1.6),
+      O('f15', 'fam', 'n', 2.25, 'door', 1.2, 2.2),
+      O('f16', 'fam', 's', 2.25, 'window', 2.4, 1.6, 0.6),
+      O('f17', 'fam', 'e', 1.7, 'window', 1.4),
+      O('f18', 'hall1', 'e', 0.8, 'window', 0.9),
+    ],
+  };
 }

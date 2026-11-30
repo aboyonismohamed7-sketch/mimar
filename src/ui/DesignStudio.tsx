@@ -18,9 +18,9 @@ export default function DesignStudio({ p, t }: { p: Project; t: Dict }) {
     updateProject((pp) => (room ? { ...pp, rooms: pp.rooms.map((r) => (r.id === room.id ? { ...r, style } : r)) } : { ...pp, style, rooms: pp.rooms.map((r) => ({ ...r, style })) }));
 
   return (
-    <div className="flex h-full flex-col overflow-y-auto" data-lenis-prevent>
-      <House3D p={p} opts={{ roof: false, labels: false, furniture: true }} className="h-[42vh] min-h-[260px] flex-none" />
-      <div className="px-4 pt-4 pb-10">
+    <div className="flex h-full flex-col overflow-y-auto lg:flex-row lg:overflow-hidden" data-lenis-prevent>
+      <House3D p={p} opts={{ roof: false, labels: false, furniture: true, site: false, time: 'day' }} className="h-[42vh] min-h-[260px] flex-none lg:h-full lg:min-w-0 lg:flex-1" />
+      <div className="px-4 pt-4 pb-10 lg:w-[440px] lg:flex-none lg:overflow-y-auto lg:border-s lg:border-white/5">
         <div className="no-scrollbar -mx-4 flex gap-2 overflow-x-auto px-4 pb-1">
           <Chip on={!room} onClick={() => setState({ selectedRoomId: null })}>{t.design.whole}</Chip>
           {p.rooms.map((r) => <Chip key={r.id} on={r.id === sel} onClick={() => setState({ selectedRoomId: r.id })}>{r.name}</Chip>)}

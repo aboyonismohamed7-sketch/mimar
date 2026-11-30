@@ -1,7 +1,7 @@
 import { useSyncExternalStore } from 'react';
 import type { Lang } from './i18n';
 import { DEFAULT_SETTINGS, type Settings } from './model/quantities';
-import { sampleProject } from './model/sample';
+import { sampleProject, sampleVilla } from './model/sample';
 import type { Project } from './model/types';
 
 export type Tab = 'plan' | 'd3' | 'qty' | 'design' | 'ai';
@@ -24,9 +24,10 @@ export type State = {
   planFiles: Record<string, AiFile>;
   toast: string | null;
   aiBusy: boolean;
+  planFloor: number;
   showSettings: boolean;
   chats: Record<string, ChatMsg[]>;
-  d3: { roof: boolean; labels: boolean; furniture: boolean };
+  d3: { roof: boolean; labels: boolean; furniture: boolean; site: boolean; time: 'day' | 'sunset' | 'night'; finish: 'stone' | 'plaster'; view: 'persp' | 'front' | 'side' | 'back' | 'top' | 'street'; walk: boolean; floor: number; hour: number; focus: number | null; bands: boolean; windowView: boolean };
 };
 
 const LS = 'mimar.v1';
@@ -43,7 +44,7 @@ let state: State = {
   lang: saved.lang ?? 'ar',
   view: 'home',
   tab: 'plan',
-  projects: saved.projects?.length ? saved.projects : [sampleProject(saved.lang ?? 'ar')],
+  projects: saved.projects?.length ? saved.projects : [sampleVilla(saved.lang ?? 'ar'), sampleProject(saved.lang ?? 'ar')],
   currentId: null,
   selectedRoomId: null,
   settings: { ...DEFAULT_SETTINGS, ...saved.settings, prices: { ...DEFAULT_SETTINGS.prices, ...saved.settings?.prices } },
@@ -53,9 +54,10 @@ let state: State = {
   planFiles: {},
   toast: null,
   aiBusy: false,
+  planFloor: 0,
   showSettings: false,
   chats: saved.chats ?? {},
-  d3: { roof: false, labels: true, furniture: true },
+  d3: { roof: true, labels: false, furniture: true, site: true, time: 'day', finish: 'stone', view: 'persp', walk: false, floor: 0, hour: 10, focus: null, bands: false, windowView: false },
 };
 
 const listeners = new Set<() => void>();

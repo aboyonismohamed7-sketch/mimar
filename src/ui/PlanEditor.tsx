@@ -1,6 +1,6 @@
 import { useMemo, useRef, useState } from 'react';
 import type { Dict } from '../i18n';
-import { bounds, deriveWalls, openingPosition, overlaps, snap } from '../model/geometry';
+import { bounds, deriveWalls, floorOf, floorRooms, openingPosition, overlaps, snap } from '../model/geometry';
 import { ROOM_TINT } from '../model/styles';
 import { type Opening, type Project, type Room, type RoomType, type Side, uid } from '../model/types';
 import { setState, toast, updateProject, useApp, type Underlay } from '../store';
@@ -33,10 +33,17 @@ export default function PlanEditor({ p, t, onAiRead }: { p: Project; t: Dict; on
   const [showUnderlay, setShowUnderlay] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
 
-  const walls = useMemo(() => deriveWalls(p.rooms), [p.rooms]);
-  const bad = useMemo(() => new Set(overlaps(p.rooms).flat()), [p.rooms]);
+  const F = Math.max(1, p.floors);
+  const planFloor = useApp((s) => s.planFloor);
+  const floor = Math.min(planFloor, F - 1);
+  const rooms = useMemo(() => p.rooms.filter((r) => floorOf(r) === floor), [p.rooms, floor]);
+  const below = useMemo(() => (floor > 0 ? floorRooms(p, floor - 1) : []), [p, floor]);
+  const fOpenings = useMemo(() => { const ids = new Set(rooms.map((r) => r.id)); return p.openings.filter((o) => ids.has(o.roomId)); }, [rooms, p.openings]);
+  const typical = floor > 0 && rooms.length === 0;
+  const walls = useMemo(() => deriveWalls(rooms), [rooms]);
+  const bad = useMemo(() => new Set(overlaps(rooms).flat()), [rooms]);
   const fit = (): VB => {
-    const b = bounds(p.rooms);
+    const b = bounds(rooms);
     let { minX, minY, maxX, maxY } = b;
     if (underlay) {
       minX = Math.min(minX, underlay.x);
@@ -55,8 +62,8 @@ export default function PlanEditor({ p, t, onAiRead }: { p: Project; t: Dict; on
     return { x: pt.x, y: pt.y };
   };
 
-  const edgesX = (id: string) => p.rooms.filter((r) => r.id !== id).flatMap((r) => [r.x, r.x + r.w]);
-  const edgesY = (id: string) => p.rooms.filter((r) => r.id !== id).flatMap((r) => [r.y, r.y + r.d]);
+  const edgesX = (id: string) => [...rooms, ...below].filter((r) => r.id !== id).flatMap((r) => [r.x, r.x + r.w]);
+  const edgesY = (id: string) => [...rooms, ...below].filter((r) => r.id !== id).flatMap((r) => [r.y, r.y + r.d]);
 
   const onDown = (e: React.PointerEvent, room?: Room, mode: 'move' | 'resize' = 'move') => {
     e.stopPropagation();
@@ -117,8 +124,9 @@ export default function PlanEditor({ p, t, onAiRead }: { p: Project; t: Dict; on
   const zoom = (k: number) => setVb((v) => ({ x: v.x + (v.w * (1 - k)) / 2, y: v.y + (v.h * (1 - k)) / 2, w: v.w * k, h: v.h * k }));
 
   const addRoom = () => {
-    const b = bounds(p.rooms);
-    const r: Room = { id: uid(), name: t.roomTypes.bedroom, type: 'bedroom', x: p.rooms.length ? snap(b.maxX) : 0, y: p.rooms.length ? snap(b.minY) : 0, w: 4, d: 3.5, style: p.style };
+    const ref = rooms.length ? rooms : below;
+    const b = bounds(ref);
+    const r: Room = { id: uid(), name: t.roomTypes.bedroom, type: 'bedroom', x: rooms.length ? snap(b.maxX) : ref.length ? snap(b.minX) : 0, y: ref.length ? snap(b.minY) : 0, w: 4, d: 3.5, style: p.style, floor };
     updateProject((pp) => ({ ...pp, rooms: [...pp.rooms, r] }));
     setState({ selectedRoomId: r.id });
     setTimeout(() => setVb(fit()), 0);
@@ -129,10 +137,10 @@ export default function PlanEditor({ p, t, onAiRead }: { p: Project; t: Dict; on
     setBusy(true);
     try {
       const plan = await loadPlanFile(f);
-      const b = bounds(p.rooms);
-      const widthM = p.rooms.length ? Math.max(8, b.w) : 12;
+      const b = bounds(rooms);
+      const widthM = rooms.length ? Math.max(8, b.w) : 12;
       setState((s) => ({
-        underlays: { ...s.underlays, [p.id]: { src: plan.src, aspect: plan.aspect, widthM, x: p.rooms.length ? b.minX : 0, y: p.rooms.length ? b.minY : 0, opacity: 0.55 } },
+        underlays: { ...s.underlays, [p.id]: { src: plan.src, aspect: plan.aspect, widthM, x: rooms.length ? b.minX : 0, y: rooms.length ? b.minY : 0, opacity: 0.55 } },
         planFiles: { ...s.planFiles, [p.id]: plan.ai },
       }));
       setShowUnderlay(true);
@@ -144,11 +152,30 @@ export default function PlanEditor({ p, t, onAiRead }: { p: Project; t: Dict; on
     }
   };
 
-  const selRoom = p.rooms.find((r) => r.id === sel);
+  const selRoom = rooms.find((r) => r.id === sel);
   const fs = Math.max(0.22, Math.min(0.4, vb.w / 40));
 
   return (
-    <div className="flex h-full flex-col">
+    <div className="flex h-full flex-col lg:flex-row">
+      <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+      <div className="no-scrollbar flex items-center gap-1.5 overflow-x-auto border-b border-white/5 bg-white/[0.02] px-3 py-2" data-lenis-prevent role="tablist" aria-label={t.plan.floors}>
+        {Array.from({ length: F }, (_, f) => (
+          <button key={f} type="button" role="tab" aria-selected={f === floor} onClick={() => setState({ planFloor: f, selectedRoomId: null })}
+            className={`min-h-10 flex-none whitespace-nowrap rounded-xl px-3.5 text-sm font-semibold ${f === floor ? 'bg-white text-[#0b0f16]' : 'text-muted hover:bg-white/5 hover:text-text'}`}>
+            {t.d3.floorN[f] ?? `${f}`}
+          </button>
+        ))}
+        <button type="button" onClick={() => { updateProject((pp) => ({ ...pp, floors: Math.min(8, pp.floors + 1) })); setState({ planFloor: F, selectedRoomId: null }); }}
+          className="flex min-h-10 flex-none items-center gap-1 whitespace-nowrap rounded-xl border border-dashed border-white/20 px-3 text-sm font-semibold text-soft hover:bg-white/5">
+          <Icon name="plus" size={16} /> {t.plan.addFloor}
+        </button>
+        {F > 1 && floor === F - 1 && (
+          <button type="button" aria-label={t.plan.removeFloor} onClick={() => { updateProject((pp) => ({ ...pp, floors: pp.floors - 1, rooms: pp.rooms.filter((r) => floorOf(r) !== floor), openings: pp.openings.filter((o) => { const r = pp.rooms.find((x) => x.id === o.roomId); return !r || floorOf(r) !== floor; }) })); setState({ planFloor: floor - 1, selectedRoomId: null }); }}
+            className="flex min-h-10 flex-none items-center gap-1 whitespace-nowrap rounded-xl px-3 text-sm text-muted hover:text-[#ff8a8a]">
+            <Icon name="trash" size={16} /> {t.plan.removeFloor}
+          </button>
+        )}
+      </div>
       <div className="no-scrollbar flex items-center gap-2 overflow-x-auto border-b border-white/5 px-3 py-2.5" data-lenis-prevent>
         <Btn onClick={addRoom} primary icon="plus">{t.plan.addRoom}</Btn>
         <Btn onClick={() => fileRef.current?.click()} icon="upload" busy={busy}>{t.plan.upload}</Btn>
@@ -198,7 +225,10 @@ export default function PlanEditor({ p, t, onAiRead }: { p: Project; t: Dict; on
             <image href={underlay.src} x={underlay.x} y={underlay.y} width={underlay.widthM} height={underlay.widthM / underlay.aspect} opacity={underlay.opacity} preserveAspectRatio="none"
               style={{ filter: 'invert(1) hue-rotate(180deg)' }} />
           )}
-          {p.rooms.map((r) => (
+          {below.map((r) => (
+            <rect key={`b${r.id}`} x={r.x} y={r.y} width={r.w} height={r.d} fill="none" stroke="rgba(255,255,255,.22)" strokeWidth={0.04} strokeDasharray="0.15 0.12" pointerEvents="none" />
+          ))}
+          {rooms.map((r) => (
             <g key={r.id} onPointerDown={(e) => onDown(e, r)} style={{ cursor: 'move' }}>
               <rect x={r.x} y={r.y} width={r.w} height={r.d} fill={ROOM_TINT[r.type]} fillOpacity={r.id === sel ? 0.32 : 0.16}
                 stroke={bad.has(r.id) ? '#ff6b6b' : r.id === sel ? '#3fe0b0' : 'transparent'} strokeWidth={0.06} strokeDasharray={bad.has(r.id) ? '0.2 0.12' : undefined} />
@@ -209,7 +239,7 @@ export default function PlanEditor({ p, t, onAiRead }: { p: Project; t: Dict; on
           {walls.map((w, i) => (
             <line key={i} x1={w.x1} y1={w.y1} x2={w.x2} y2={w.y2} stroke={w.external ? '#e8ecf2' : '#aab4c3'} strokeWidth={w.external ? 0.25 : 0.12} strokeLinecap="square" pointerEvents="none" />
           ))}
-          {p.openings.map((o) => <OpeningMark key={o.id} o={o} rooms={p.rooms} />)}
+          {fOpenings.map((o) => <OpeningMark key={o.id} o={o} rooms={rooms} />)}
           {selRoom && (
             <g>
               <rect x={selRoom.x + selRoom.w - 0.3} y={selRoom.y + selRoom.d - 0.3} width={0.6} height={0.6} rx={0.12} fill="#3fe0b0" stroke="#04130e" strokeWidth={0.04}
@@ -219,16 +249,32 @@ export default function PlanEditor({ p, t, onAiRead }: { p: Project; t: Dict; on
             </g>
           )}
         </svg>
-        {!p.rooms.length && !underlay && (
+        {typical && (
+          <div className="absolute inset-x-3 top-3 flex flex-wrap items-center gap-3 rounded-2xl border border-white/10 bg-[#121722]/95 p-3 text-sm backdrop-blur">
+            <span className="flex-1">{t.plan.typical}</span>
+            <Btn primary icon="copy" onClick={() => copyFloor(p, floor - 1, floor)}>{t.plan.copyBelow}</Btn>
+          </div>
+        )}
+        {!rooms.length && !below.length && !underlay && (
           <div className="pointer-events-none absolute inset-0 flex items-center justify-center p-8 text-center text-muted">{t.plan.empty}</div>
         )}
         {bad.size > 0 && <div className="absolute inset-x-3 top-3 rounded-xl border border-[#ff6b6b]/40 bg-[#ff6b6b]/10 px-3 py-2 text-sm">{t.plan.overlap}</div>}
-        {!selRoom && p.rooms.length > 0 && <div className="pointer-events-none absolute inset-x-3 bottom-3 text-center text-xs text-muted">{t.plan.hint}</div>}
+        {!selRoom && rooms.length > 0 && <div className="pointer-events-none absolute inset-x-3 bottom-3 text-center text-xs text-muted">{t.plan.hint}</div>}
       </div>
 
+      </div>
       {selRoom && <RoomPanel room={selRoom} p={p} t={t} />}
     </div>
   );
+}
+
+/** Copies the rooms (and their doors/windows) of one floor onto another, so it can be edited on its own. */
+export function copyFloor(p: Project, from: number, to: number) {
+  const src = floorRooms(p, from);
+  const ids = new Map(src.map((r) => [r.id, uid()]));
+  const rooms = src.map((r) => ({ ...r, id: ids.get(r.id)!, floor: to }));
+  const openings = p.openings.filter((o) => ids.has(o.roomId)).map((o) => ({ ...o, id: uid(), roomId: ids.get(o.roomId)! }));
+  updateProject((pp) => ({ ...pp, rooms: [...pp.rooms.filter((r) => floorOf(r) !== to), ...rooms], openings: [...pp.openings, ...openings] }));
 }
 
 function DimLine({ x1, y1, x2, y2, label, fs, vertical }: { x1: number; y1: number; x2: number; y2: number; label: string; fs: number; vertical?: boolean }) {

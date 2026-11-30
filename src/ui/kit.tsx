@@ -90,7 +90,7 @@ export function NumberInput({ value, onChange, step = 0.1, small }: { value: num
 /** Bottom sheet on phones, side panel on wide screens. */
 export function Sheet({ title, children, onClose }: { title: string; children: ReactNode; onClose: () => void }) {
   return (
-    <div className="max-h-[48vh] overflow-y-auto border-t border-white/10 bg-[#0d1118]/95 px-4 pt-3 pb-5 backdrop-blur-xl" data-lenis-prevent>
+    <div className="max-h-[48vh] overflow-y-auto border-t border-white/10 bg-[#0d1118]/95 px-4 pt-3 pb-5 backdrop-blur-xl lg:max-h-none lg:w-[400px] lg:flex-none lg:border-t-0 lg:border-s lg:pt-5" data-lenis-prevent>
       <div className="mb-3 flex items-center justify-between gap-3">
         <h2 className="truncate text-lg font-bold">{title}</h2>
         <button type="button" onClick={onClose} aria-label="close" className="flex size-11 items-center justify-center rounded-xl text-muted hover:bg-white/5"><Icon name="close" /></button>

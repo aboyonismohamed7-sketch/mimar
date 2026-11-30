@@ -77,3 +77,23 @@ describe('takeoff', () => {
     expect(t.summary.costPerM2).toBeLessThan(8000);
   });
 });
+
+describe('floors', () => {
+  it('each floor of the villa has its own rooms and the takeoff sums them', async () => {
+    const { sampleVilla } = await import('./sample');
+    const { floorRooms, floorArea } = await import('./geometry');
+    const v = sampleVilla();
+    expect(floorRooms(v, 0).some((r) => r.type === 'kitchen')).toBe(true);
+    expect(floorRooms(v, 1).some((r) => r.type === 'kitchen')).toBe(false);
+    const t = takeoff(v, { ...DEFAULT_SETTINGS, wasteConcrete: 0 });
+    expect(t.summary.floorArea).toBeCloseTo(floorArea(v, 0) + floorArea(v, 1));
+    expect(t.lines.find((l) => l.id === 'slab')!.qty).toBeCloseTo((floorArea(v, 0) + floorArea(v, 1)) * 0.25, 1);
+    expect(t.floors).toHaveLength(2);
+  });
+
+  it('an upper floor without rooms repeats the ground floor', async () => {
+    const { floorRooms } = await import('./geometry');
+    const p = { ...sampleProject(), floors: 3 };
+    expect(floorRooms(p, 2)).toHaveLength(floorRooms(p, 0).length);
+  });
+});

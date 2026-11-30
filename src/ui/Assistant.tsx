@@ -74,7 +74,8 @@ export default function Assistant({ p, t }: { p: Project; t: Dict }) {
           <Btn icon="gear" onClick={() => setState({ showSettings: true })}>{t.common.settings}</Btn>
         </div>
       )}
-      <div ref={list} className="min-h-0 flex-1 space-y-3 overflow-y-auto px-3 py-4" data-lenis-prevent>
+      <div ref={list} className="min-h-0 flex-1 overflow-y-auto px-3 py-4" data-lenis-prevent>
+        <div className="mx-auto w-full max-w-3xl space-y-3">
         <Bubble role="assistant" text={t.ai.welcome} />
         {msgs.map((m, i) => {
           const designs = m.role === 'assistant' ? parseDesigns(m.text) : [];
@@ -103,8 +104,10 @@ export default function Assistant({ p, t }: { p: Project; t: Dict }) {
             ))}
           </div>
         )}
+        </div>
       </div>
       <form onSubmit={(e) => { e.preventDefault(); send(); }} className="border-t border-white/5 bg-[#0d1118]/90 p-3 backdrop-blur-xl">
+        <div className="mx-auto w-full max-w-3xl">
         {files.length > 0 && (
           <div className="mb-2 flex flex-wrap gap-2">
             {files.map((f, i) => (
@@ -123,6 +126,7 @@ export default function Assistant({ p, t }: { p: Project; t: Dict }) {
             onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send(); } }}
             className="input max-h-32 min-h-11 flex-1 resize-none py-2.5" />
           <Btn type="submit" primary icon="send" label={t.ai.send} busy={busy} className="rtl:[&_svg]:-scale-x-100" />
+        </div>
         </div>
       </form>
     </div>

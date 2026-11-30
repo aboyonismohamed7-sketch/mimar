@@ -5,7 +5,7 @@ import { lazy, Suspense, useEffect, useMemo } from 'react';
 import { LangSwitch, newProject, openProject, openSample } from '../App';
 import type { Dict, Lang } from '../i18n';
 import { totalArea } from '../model/geometry';
-import { sampleProject } from '../model/sample';
+import { sampleVilla } from '../model/sample';
 import { setState, useApp } from '../store';
 import { Btn, Icon } from './kit';
 
@@ -25,7 +25,7 @@ export function Logo({ size = 30 }: { size?: number }) {
 
 export default function Landing({ t, lang }: { t: Dict; lang: Lang }) {
   const projects = useApp((s) => s.projects);
-  const demo = useMemo(() => ({ ...sampleProject(lang), floors: 2 }), [lang]);
+  const demo = useMemo(() => sampleVilla(lang), [lang]);
 
   useEffect(() => {
     const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -78,7 +78,7 @@ export default function Landing({ t, lang }: { t: Dict; lang: Lang }) {
             <div aria-hidden="true" className="absolute -inset-6 -z-10 rounded-[48px] bg-[radial-gradient(closest-side,rgba(240,166,58,.25),transparent)] blur-2xl" />
             <div className="overflow-hidden rounded-[28px] border border-white/10 shadow-2xl">
               <Suspense fallback={<div className="h-[380px] animate-pulse bg-white/5" />}>
-                <House3D p={demo} opts={{ roof: false, labels: false, furniture: true, autoRotate: true }} className="h-[340px] sm:h-[420px]" />
+                <House3D p={demo} opts={{ roof: true, labels: false, furniture: true, autoRotate: true, site: true, time: 'sunset', view: 'persp' }} className="h-[340px] sm:h-[420px]" />
               </Suspense>
             </div>
           </div>
