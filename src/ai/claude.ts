@@ -37,12 +37,12 @@ export async function callClaude(opts: { key: string; model: string; system: str
 }
 
 /** Google Gemini (has a free tier with an AI Studio key, no card). Same messages, different wire format. */
-export async function callGemini(opts: { key: string; model: string; system: string; messages: ChatMsg[]; maxTokens?: number }): Promise<string> {
+async function geminiOnce(model: string, opts: { key: string; system: string; messages: ChatMsg[]; maxTokens?: number }): Promise<string> {
   const contents = opts.messages.map((m) => ({
     role: m.role === 'assistant' ? 'model' : 'user',
     parts: [...(m.files ?? []).map((f) => ({ inline_data: { mime_type: f.mime, data: f.data } })), { text: m.text || '.' }],
   }));
-  const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(opts.model)}:generateContent`;
+  const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`;
   const res = await fetch(url, {
     method: 'POST',
     headers: { 'content-type': 'application/json', 'x-goog-api-key': opts.key },
@@ -53,11 +53,43 @@ export async function callGemini(opts: { key: string; model: string; system: str
     }),
   });
   const json = await res.json().catch(() => null);
-  if (!res.ok) throw new Error(json?.error?.message ?? `HTTP ${res.status}`);
+  if (!res.ok) {
+    const err = new Error(json?.error?.message ?? `HTTP ${res.status}`) as Error & { status?: number };
+    err.status = res.status;
+    throw err;
+  }
   const parts = (json?.candidates?.[0]?.content?.parts ?? []) as { text?: string }[];
   const text = parts.map((x) => x.text ?? '').join('');
   if (!text) throw new Error(json?.candidates?.[0]?.finishReason ?? json?.promptFeedback?.blockReason ?? 'empty reply');
   return text;
+}
+
+/** Free-tier models that can stand in when one is overloaded (503) or out of quota (429). */
+export const GEMINI_FALLBACKS = ['gemini-flash-latest', 'gemini-2.5-flash', 'gemini-flash-lite-latest', 'gemini-2.5-flash-lite', 'gemini-2.0-flash'];
+const busy = (st?: number) => st === 503 || st === 429 || st === 500 || st === 504;
+const skip = (st?: number) => busy(st) || st === 404;
+const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+export async function callGemini(
+  opts: { key: string; model: string; system: string; messages: ChatMsg[]; maxTokens?: number },
+  pause: (ms: number) => Promise<unknown> = wait,
+): Promise<string> {
+  const models = [opts.model, ...GEMINI_FALLBACKS.filter((m) => m !== opts.model)];
+  let last: unknown;
+  for (const model of models) {
+    for (let attempt = 0; attempt < 2; attempt++) {
+      try {
+        return await geminiOnce(model, opts);
+      } catch (e) {
+        last = e;
+        const st = (e as { status?: number }).status;
+        if (!skip(st)) throw e; // bad key, bad request…: retrying won't help
+        if (st === 404 || st === 429) break; // try the next model straight away
+        if (attempt === 0) await pause(1500);
+      }
+    }
+  }
+  throw last;
 }
 
 export type Provider = 'gemini' | 'claude';
