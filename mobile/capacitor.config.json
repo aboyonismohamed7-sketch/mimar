@@ -1,0 +1,7 @@
+{
+  "appId": "com.mimar.ai",
+  "appName": "Mimar AI",
+  "webDir": "../dist",
+  "backgroundColor": "#0b0f16",
+  "android": { "backgroundColor": "#0b0f16" }
+}

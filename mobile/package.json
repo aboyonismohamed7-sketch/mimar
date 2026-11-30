@@ -1,0 +1,16 @@
+{
+  "name": "mimar-mobile",
+  "private": true,
+  "description": "Android app shell (Capacitor) around ../dist",
+  "scripts": {
+    "sync": "cap sync android"
+  },
+  "dependencies": {
+    "@capacitor/android": "^8.6.3",
+    "@capacitor/core": "^8.6.3"
+  },
+  "devDependencies": {
+    "@capacitor/assets": "^4.0.0",
+    "@capacitor/cli": "^8.6.3"
+  }
+}

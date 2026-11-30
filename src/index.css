@@ -1,0 +1,40 @@
+@import "tailwindcss";
+
+@theme {
+  --color-text: #eef1f6;
+  --color-soft: #c9d0db;
+  --color-muted: #96a0ae;
+  --font-sans: "Rubik", system-ui, sans-serif;
+}
+
+html, body { background: #0b0f16; color: var(--color-text); }
+body { margin: 0; font-family: var(--font-sans); -webkit-font-smoothing: antialiased; -webkit-tap-highlight-color: transparent; }
+
+.glass {
+  background: linear-gradient(180deg, rgb(255 255 255 / 0.055), rgb(255 255 255 / 0.02));
+  border: 1px solid rgb(255 255 255 / 0.08);
+}
+.input {
+  min-height: 2.75rem;
+  border-radius: 0.75rem;
+  border: 1px solid rgb(255 255 255 / 0.12);
+  background: rgb(255 255 255 / 0.04);
+  padding: 0 0.75rem;
+  color: var(--color-text);
+  font-size: 16px;
+  outline: none;
+}
+.input:focus { border-color: #f0a63a; box-shadow: 0 0 0 3px rgb(240 166 58 / 0.2); }
+select.input option { background: #121722; }
+.num { font-variant-numeric: tabular-nums; }
+.no-scrollbar { scrollbar-width: none; }
+.no-scrollbar::-webkit-scrollbar { display: none; }
+:focus-visible { outline: 2px solid #f0a63a; outline-offset: 2px; }
+html.lenis, html.lenis body { height: auto; }
+.lenis.lenis-stopped { overflow: clip; }
+
+@media print {
+  html, body { background: #fff; color: #000; }
+  nav, header, .print\:hidden { display: none !important; }
+  .glass { background: none; border: 1px solid #ccc; }
+}
