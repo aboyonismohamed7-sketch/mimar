@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from 'react';
+import type { ProviderId, ProviderPick } from './ai/providers';
 import type { Lang } from './i18n';
 import { DEFAULT_SETTINGS, type Settings } from './model/quantities';
 import { sampleProject, sampleVilla } from './model/sample';
@@ -6,8 +7,8 @@ import type { Project } from './model/types';
 
 export type Tab = 'plan' | 'd3' | 'qty' | 'design' | 'ai';
 export type Underlay = { src: string; widthM: number; x: number; y: number; opacity: number; aspect: number };
-export type AiFile = { name: string; kind: 'image' | 'pdf'; data: string; mime: string };
-export type ChatMsg = { role: 'user' | 'assistant'; text: string; files?: AiFile[]; applied?: boolean; error?: boolean };
+export type AiFile = { name: string; kind: 'image' | 'pdf'; data: string; mime: string; pages?: string[]; textLayer?: string };
+export type ChatMsg = { role: 'user' | 'assistant'; text: string; files?: AiFile[]; applied?: boolean; error?: boolean; via?: string; retry?: { text: string } };
 
 export type State = {
   lang: Lang;
@@ -17,10 +18,12 @@ export type State = {
   currentId: string | null;
   selectedRoomId: string | null;
   settings: Settings;
-  apiKey: string;
-  /** Which AI service the key belongs to */
-  provider: 'gemini' | 'claude';
-  model: string;
+  /** One key per AI service; they stay on this device */
+  keys: Partial<Record<ProviderId, string>>;
+  /** Preferred service; 'auto' tries every service that has a key */
+  provider: ProviderPick;
+  /** What the assistant is doing right now (e.g. which service it is trying) */
+  aiStatus: string | null;
   underlays: Record<string, Underlay>;
   /** The uploaded plan file per project, kept for the AI to read */
   planFiles: Record<string, AiFile>;
@@ -41,7 +44,13 @@ const load = (): Partial<State> => {
   }
 };
 
-const saved = load();
+const saved = load() as Partial<State> & { apiKey?: string; model?: string };
+// Older versions kept a single key.
+const migratedKeys = (): Partial<Record<ProviderId, string>> => {
+  if (saved.keys) return saved.keys;
+  if (!saved.apiKey) return {};
+  return { [saved.apiKey.startsWith('sk-ant-') ? 'claude' : 'gemini']: saved.apiKey };
+};
 let state: State = {
   lang: saved.lang ?? 'ar',
   view: 'home',
@@ -50,9 +59,9 @@ let state: State = {
   currentId: null,
   selectedRoomId: null,
   settings: { ...DEFAULT_SETTINGS, ...saved.settings, prices: { ...DEFAULT_SETTINGS.prices, ...saved.settings?.prices } },
-  apiKey: saved.apiKey ?? '',
-  provider: saved.provider ?? (saved.apiKey?.startsWith('sk-ant-') ? 'claude' : 'gemini'),
-  model: saved.model ?? (saved.apiKey?.startsWith('sk-ant-') ? 'claude-sonnet-5-5' : 'gemini-flash-latest'),
+  keys: migratedKeys(),
+  provider: saved.keys ? (saved.provider ?? 'auto') : 'auto',
+  aiStatus: null,
   underlays: {},
   planFiles: {},
   toast: null,
@@ -72,10 +81,10 @@ export function setState(patch: Partial<State> | ((s: State) => Partial<State>))
   clearTimeout(saveTimer);
   saveTimer = setTimeout(() => {
     try {
-      const { lang, projects, settings, apiKey, model, provider } = state;
+      const { lang, projects, settings, keys, provider } = state;
       // Chats are saved without attachments (too large for storage).
       const chats = Object.fromEntries(Object.entries(state.chats).map(([k, v]) => [k, v.slice(-30).map((m) => ({ ...m, files: undefined }))]));
-      localStorage.setItem(LS, JSON.stringify({ lang, projects, settings, apiKey, model, provider, chats }));
+      localStorage.setItem(LS, JSON.stringify({ lang, projects, settings, keys, provider, chats }));
     } catch {
       /* storage full or blocked: keep working in memory */
     }

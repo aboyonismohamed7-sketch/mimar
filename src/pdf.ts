@@ -9,7 +9,7 @@ export type LoadedPlan = {
   src: string;
   aspect: number;
   /** What the AI reads: the original PDF, or the image */
-  ai: { kind: 'image' | 'pdf'; data: string; mime: string; name: string };
+  ai: { kind: 'image' | 'pdf'; data: string; mime: string; name: string; pages?: string[]; textLayer?: string };
   pages: number;
 };
 
@@ -54,9 +54,27 @@ export async function loadPlanFile(file: File, page = 1): Promise<LoadedPlan> {
   const bytes = new Uint8Array(await file.arrayBuffer());
   const pdfData = (await readAsDataURL(file)).split(',')[1];
   const doc = await pdfjs.getDocument({ data: bytes.slice() }).promise;
-  const p = await doc.getPage(Math.min(page, doc.numPages));
+  const first = Math.min(page, doc.numPages);
+  // The underlay: the chosen page at high resolution.
+  const src = (await renderPage(doc, first, 2400, 'image/png')).url;
+  const { w, h } = await imageSize(src);
+  // What every AI can read: up to 3 pages as JPEG, plus the text layer (dimensions, room names) with positions.
+  const pages: string[] = [];
+  const texts: string[] = [];
+  for (let n = 1; n <= Math.min(3, doc.numPages); n++) {
+    pages.push((await renderPage(doc, n, 2000, 'image/jpeg')).url.split(',')[1]);
+    texts.push(await pageText(doc, n));
+  }
+  const textLayer = texts.filter(Boolean).join('\n');
+  return { src, aspect: w / h, ai: { kind: 'pdf', data: pdfData, mime: 'application/pdf', name: file.name, pages, textLayer: textLayer || undefined }, pages: doc.numPages };
+}
+
+type Doc = Awaited<ReturnType<typeof pdfjs.getDocument>['promise']>;
+
+async function renderPage(doc: Doc, n: number, max: number, mime: 'image/png' | 'image/jpeg') {
+  const p = await doc.getPage(n);
   const base = p.getViewport({ scale: 1 });
-  const scale = Math.min(3, 2400 / Math.max(base.width, base.height));
+  const scale = Math.min(4, max / Math.max(base.width, base.height));
   const vp = p.getViewport({ scale });
   const canvas = document.createElement('canvas');
   canvas.width = Math.round(vp.width);
@@ -65,8 +83,31 @@ export async function loadPlanFile(file: File, page = 1): Promise<LoadedPlan> {
   ctx.fillStyle = '#fff';
   ctx.fillRect(0, 0, canvas.width, canvas.height);
   await p.render({ canvasContext: ctx, viewport: vp, canvas }).promise;
-  const src = canvas.toDataURL('image/png');
-  return { src, aspect: canvas.width / canvas.height, ai: { kind: 'pdf', data: pdfData, mime: 'application/pdf', name: file.name }, pages: doc.numPages };
+  const url = canvas.toDataURL(mime, 0.86);
+  canvas.width = canvas.height = 0; // free memory on phones
+  return { url };
+}
+
+/** Text items with positions on a 0–1000 grid (x right, y down), so the AI can tie dimension labels to walls. */
+async function pageText(doc: Doc, n: number): Promise<string> {
+  try {
+    const p = await doc.getPage(n);
+    const vp = p.getViewport({ scale: 1 });
+    const k = 1000 / Math.max(vp.width, vp.height);
+    const tc = await p.getTextContent();
+    const items: string[] = [];
+    for (const it of tc.items as { str?: string; transform?: number[] }[]) {
+      const str = (it.str ?? '').trim();
+      if (!str || !it.transform) continue;
+      const [x, y] = vp.convertToViewportPoint(it.transform[4], it.transform[5]);
+      items.push(`[${Math.round(x * k)},${Math.round(y * k)}] ${str.slice(0, 40)}`);
+      if (items.length >= 500) break;
+    }
+    if (!items.length) return '';
+    return `PAGE ${n} TEXT (grid ${Math.round(vp.width * k)}x${Math.round(vp.height * k)}, origin top-left):\n${items.join('\n')}`;
+  } catch {
+    return '';
+  }
 }
 
 export { readAsDataURL };

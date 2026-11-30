@@ -1,103 +1,8 @@
 import type { Lang } from '../i18n';
 import { takeoff, type Settings } from '../model/quantities';
 import { STYLE_IDS } from '../model/styles';
+import { fitOpenings, tidyRooms } from '../model/tidy';
 import { type Opening, type Project, type Room, type RoomType, type StyleId, uid } from '../model/types';
-import type { AiFile, ChatMsg } from '../store';
-
-const API = 'https://api.anthropic.com/v1/messages';
-
-type Block =
-  | { type: 'text'; text: string }
-  | { type: 'image'; source: { type: 'base64'; media_type: string; data: string } }
-  | { type: 'document'; source: { type: 'base64'; media_type: 'application/pdf'; data: string } };
-
-const fileBlock = (f: AiFile): Block =>
-  f.kind === 'pdf'
-    ? { type: 'document', source: { type: 'base64', media_type: 'application/pdf', data: f.data } }
-    : { type: 'image', source: { type: 'base64', media_type: f.mime, data: f.data } };
-
-export async function callClaude(opts: { key: string; model: string; system: string; messages: ChatMsg[]; maxTokens?: number }): Promise<string> {
-  const messages = opts.messages.map((m) => ({
-    role: m.role,
-    content: [...(m.files ?? []).map(fileBlock), { type: 'text', text: m.text || '.' }] as Block[],
-  }));
-  const res = await fetch(API, {
-    method: 'POST',
-    headers: {
-      'content-type': 'application/json',
-      'x-api-key': opts.key,
-      'anthropic-version': '2023-06-01',
-      'anthropic-dangerous-direct-browser-access': 'true',
-    },
-    body: JSON.stringify({ model: opts.model, max_tokens: opts.maxTokens ?? 4096, system: opts.system, messages }),
-  });
-  const json = await res.json().catch(() => null);
-  if (!res.ok) throw new Error(json?.error?.message ?? `HTTP ${res.status}`);
-  return (json.content as { type: string; text?: string }[]).filter((c) => c.type === 'text').map((c) => c.text).join('\n');
-}
-
-/** Google Gemini (has a free tier with an AI Studio key, no card). Same messages, different wire format. */
-async function geminiOnce(model: string, opts: { key: string; system: string; messages: ChatMsg[]; maxTokens?: number }): Promise<string> {
-  const contents = opts.messages.map((m) => ({
-    role: m.role === 'assistant' ? 'model' : 'user',
-    parts: [...(m.files ?? []).map((f) => ({ inline_data: { mime_type: f.mime, data: f.data } })), { text: m.text || '.' }],
-  }));
-  const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`;
-  const res = await fetch(url, {
-    method: 'POST',
-    headers: { 'content-type': 'application/json', 'x-goog-api-key': opts.key },
-    body: JSON.stringify({
-      systemInstruction: { parts: [{ text: opts.system }] },
-      contents,
-      generationConfig: { maxOutputTokens: opts.maxTokens ?? 4096, temperature: 0.4 },
-    }),
-  });
-  const json = await res.json().catch(() => null);
-  if (!res.ok) {
-    const err = new Error(json?.error?.message ?? `HTTP ${res.status}`) as Error & { status?: number };
-    err.status = res.status;
-    throw err;
-  }
-  const parts = (json?.candidates?.[0]?.content?.parts ?? []) as { text?: string }[];
-  const text = parts.map((x) => x.text ?? '').join('');
-  if (!text) throw new Error(json?.candidates?.[0]?.finishReason ?? json?.promptFeedback?.blockReason ?? 'empty reply');
-  return text;
-}
-
-/** Free-tier models that can stand in when one is overloaded (503) or out of quota (429). */
-export const GEMINI_FALLBACKS = ['gemini-flash-latest', 'gemini-2.5-flash', 'gemini-flash-lite-latest', 'gemini-2.5-flash-lite', 'gemini-2.0-flash'];
-const busy = (st?: number) => st === 503 || st === 429 || st === 500 || st === 504;
-const skip = (st?: number) => busy(st) || st === 404;
-const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
-
-export async function callGemini(
-  opts: { key: string; model: string; system: string; messages: ChatMsg[]; maxTokens?: number },
-  pause: (ms: number) => Promise<unknown> = wait,
-): Promise<string> {
-  const models = [opts.model, ...GEMINI_FALLBACKS.filter((m) => m !== opts.model)];
-  let last: unknown;
-  for (const model of models) {
-    for (let attempt = 0; attempt < 2; attempt++) {
-      try {
-        return await geminiOnce(model, opts);
-      } catch (e) {
-        last = e;
-        const st = (e as { status?: number }).status;
-        if (!skip(st)) throw e; // bad key, bad request…: retrying won't help
-        if (st === 404 || st === 429) break; // try the next model straight away
-        if (attempt === 0) await pause(1500);
-      }
-    }
-  }
-  throw last;
-}
-
-export type Provider = 'gemini' | 'claude';
-export const DEFAULT_MODEL: Record<Provider, string> = { gemini: 'gemini-flash-latest', claude: 'claude-sonnet-5-5' };
-
-export function callAI(provider: Provider, opts: Parameters<typeof callClaude>[0]) {
-  return provider === 'gemini' ? callGemini(opts) : callClaude(opts);
-}
 
 const LANG_NAME: Record<Lang, string> = { ar: 'Arabic (Levantine/Palestinian dialect is welcome)', he: 'Hebrew', en: 'English' };
 
@@ -128,7 +33,17 @@ Operations:
 {"op":"replacePlan","rooms":[{"name","type","x","y","w","d","floor"}...],"openings":[{"room":<index in rooms>,"side","offset","width","height","sill","kind"}...]}
 When resizing a room, move neighbouring rooms so rooms never overlap and shared walls stay aligned.
 
-Set "floors" with setProject when the plan has several floors; give each room its "floor". READING A PLAN (PDF or photo): read dimension annotations (convert cm to m), measure each room on wall centre lines, put the top-left corner of the building at x=0,y=0, make neighbouring rooms share edges exactly (no gaps for wall thickness), include doors and windows, then use one "replacePlan" operation. Say briefly what you could not read with certainty.
+Set "floors" with setProject when the plan has several floors; give each room its "floor" (0 = ground).
+
+READING A PLAN (PDF or photo) — be an exact quantity surveyor, accuracy matters more than speed:
+1. Identify every floor plan on the pages (ignore sections, elevations, site plans, title blocks). Note the drawing scale if printed.
+2. Find the OVERALL outside dimensions first (the outermost dimension chains). These fix the building size; everything must add up to them.
+3. Read each dimension chain left→right and top→bottom. Dimension text is usually in cm (e.g. 420 = 4.20 m) or m with decimals; when the plan gives the exact text layer, trust those numbers over what you see in the image. Map text positions (0–1000 grid) to walls.
+4. Build rooms as rectangles on wall centre lines: x to the right, y downward, metres, building's top-left = 0,0. Neighbouring rooms share edges EXACTLY (no gaps for wall thickness). An L-shaped space = two rectangles with the same name and a shared edge.
+5. CHECK before answering: the sum of room widths along each row must equal the overall dimension (±5 cm). Fix any mismatch.
+6. Room names: use the labels written on the plan (translate to the user's language). Types: living (salon/living/dining/majlis), bedroom, kitchen, bath (WC/toilet/shower), corridor (hall/lobby/entrance/stairs), balcony (terrace/veranda), office, storage, other.
+7. Openings: every door (swing arc) and window (thin parallel lines in a wall) with side n/s/e/w of its room, offset in m from the wall's start (left end for n/s, top end for e/w), width; doors height 2.1 sill 0; windows height 1.2–1.5 sill 0.9–1.0 (balcony glass doors: kind door, width 1.6–2.4).
+8. Output ONE "replacePlan" with all rooms of all floors, then in the text give a short table: room — w×d — area, the overall size, and anything you were unsure of.
 
 INTERIOR DESIGN PROPOSALS (when asked to design a room or given a room photo): give 3 proposals, then a fenced block:
 \`\`\`mimar-designs
@@ -235,11 +150,15 @@ export function applyActions(p: Project, text: string): Project | null {
         else next.rooms = next.rooms.map((r) => (r.id === o.roomId ? { ...r, style: o.style } : r));
         break;
       case 'replacePlan': {
-        const rooms = (o.rooms ?? []).map((r) => cleanRoom({ ...r, id: undefined }, next.style));
-        const openings = (o.openings ?? [])
-          .filter((x) => typeof x.room === 'number' && rooms[x.room])
-          .map((x) => cleanOpening({ ...x, id: undefined, roomId: rooms[x.room!].id }));
-        next = { ...next, rooms, openings };
+        const rooms = tidyRooms((o.rooms ?? []).map((r) => cleanRoom({ ...r, id: undefined }, next.style)));
+        const openings = fitOpenings(
+          (o.openings ?? [])
+            .filter((x) => typeof x.room === 'number' && rooms[x.room])
+            .map((x) => cleanOpening({ ...x, id: undefined, roomId: rooms[x.room!].id })),
+          rooms,
+        );
+        const floors = Math.max(next.floors, ...rooms.map((r) => (r.floor ?? 0) + 1));
+        next = { ...next, rooms, openings, floors };
         break;
       }
     }

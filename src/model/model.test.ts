@@ -114,3 +114,18 @@ describe('relocalize', () => {
     expect(relocalize({ ...custom, name: 'مشروع جديد' }, 'en').name).toBe('New project');
   });
 });
+
+import { tidyRooms } from './tidy';
+describe('tidyRooms', () => {
+  it('aligns nearly shared walls and starts at 0,0', () => {
+    const base = { type: 'other' as const, floor: 0 };
+    const out = tidyRooms([
+      { id: 'a', name: 'A', x: 1, y: 2, w: 4.18, d: 3, ...base },
+      { id: 'b', name: 'B', x: 5.3, y: 2.1, w: 3, d: 2.9, ...base },
+    ]);
+    expect(out[0]).toMatchObject({ x: 0, y: 0 });
+    expect(out[0].x + out[0].w).toBeCloseTo(out[1].x, 5);
+    expect(out[1].y).toBe(0);
+    expect(out[1].y + out[1].d).toBeCloseTo(3, 1);
+  });
+});

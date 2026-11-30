@@ -1,5 +1,5 @@
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
-import { DEFAULT_MODEL, type Provider } from './ai/claude';
+import { PROVIDERS, type ProviderId, type ProviderPick } from './ai/providers';
 import { ask } from './ai/run';
 import { DICTS, LANG_LABEL, LANGS, RTL, type Dict, type Lang } from './i18n';
 import { totalArea } from './model/geometry';
@@ -159,44 +159,61 @@ function Workspace({ t, lang }: { t: Dict; lang: Lang }) {
   );
 }
 
+/** In the Android app, links must replace the page so the system opens them in the browser. */
+export const extTarget = () => ((window as unknown as { Capacitor?: { isNativePlatform?: () => boolean } }).Capacitor?.isNativePlatform?.() ? undefined : '_blank');
+
 function SettingsModal({ t, lang }: { t: Dict; lang: Lang }) {
-  const key = useApp((s) => s.apiKey);
-  const model = useApp((s) => s.model);
+  const keys = useApp((s) => s.keys);
   const provider = useApp((s) => s.provider);
-  const [pv, setPv] = useState<Provider>(provider);
-  const [k, setK] = useState(key);
-  const [m, setM] = useState(model);
+  const [pv, setPv] = useState<ProviderPick>(provider);
+  const [k, setK] = useState<Partial<Record<ProviderId, string>>>(keys);
   const close = () => setState({ showSettings: false });
-  const pick = (x: Provider) => {
-    setPv(x);
-    setM(DEFAULT_MODEL[x]);
-    if (x !== provider) setK('');
+  const save = () => {
+    const clean = Object.fromEntries(Object.entries(k).map(([a, b]) => [a, (b ?? '').trim()]).filter(([, b]) => b)) as Partial<Record<ProviderId, string>>;
+    setState({ keys: clean, provider: pv, showSettings: false });
   };
+  const choice = (id: ProviderPick, title: string, note: string, badge?: { text: string; free: boolean }) => (
+    <button key={id} type="button" aria-pressed={pv === id} onClick={() => setPv(id)}
+      className={`flex min-h-14 w-full items-center justify-between gap-3 rounded-2xl px-4 py-2 text-start ${pv === id ? 'bg-[#f0a63a]/15 ring-2 ring-[#f0a63a]' : 'bg-white/[0.04] ring-1 ring-white/10'}`}>
+      <span className="min-w-0">
+        <span className="block font-semibold">{title}</span>
+        <span className="block text-xs text-muted">{note}</span>
+      </span>
+      {badge && <span className={`flex-none rounded-full px-2.5 py-1 text-xs font-bold ${badge.free ? 'bg-[#7ee2b8]/20 text-[#7ee2b8]' : 'bg-white/10 text-soft'}`}>{badge.text}</span>}
+    </button>
+  );
   return (
-    <div role="dialog" aria-modal="true" aria-labelledby="set-title" className="fixed inset-0 z-50 flex items-end justify-center bg-black/60 p-3 sm:items-center" onClick={close}>
-      <div className="max-h-[92dvh] w-full max-w-md overflow-y-auto rounded-3xl border border-white/10 bg-[#121722] p-5" onClick={(e) => e.stopPropagation()}>
-        <h2 id="set-title" className="mb-4 text-xl font-bold">{t.common.settings}</h2>
+    <div role="dialog" aria-modal="true" aria-labelledby="set-title" className="fixed inset-0 z-50 flex items-end justify-center bg-black/60 p-3 backdrop-blur-sm sm:items-center" onClick={close}>
+      <div className="max-h-[92dvh] w-full max-w-lg overflow-y-auto rounded-3xl border border-white/10 bg-[#121722] p-5" onClick={(e) => e.stopPropagation()} data-lenis-prevent>
+        <div className="mb-4 flex items-center justify-between">
+          <h2 id="set-title" className="text-xl font-bold">{t.common.settings}</h2>
+          <Btn icon="close" label={t.common.close} onClick={close} />
+        </div>
         <Field label={t.common.language}><LangSwitch lang={lang} /></Field>
-        <h3 className="mt-5 mb-2 font-semibold">{t.ai.keyTitle}</h3>
+
+        <h3 className="mt-6 mb-2 font-semibold">{t.ai.keyTitle}</h3>
         <div className="grid gap-2">
-          {(['gemini', 'claude'] as Provider[]).map((x) => (
-            <button key={x} type="button" aria-pressed={pv === x} onClick={() => pick(x)}
-              className={`flex min-h-14 items-center justify-between gap-3 rounded-2xl px-4 text-start ${pv === x ? 'bg-[#f0a63a]/15 ring-2 ring-[#f0a63a]' : 'bg-white/[0.04] ring-1 ring-white/10'}`}>
-              <span>
-                <span className="block font-semibold">{x === 'gemini' ? 'Google Gemini' : 'Anthropic Claude'}</span>
-                <span className="block text-xs text-muted">{x === 'gemini' ? t.ai.geminiNote : t.ai.claudeNote}</span>
-              </span>
-              {x === 'gemini' && <span className="rounded-full bg-[#7ee2b8]/20 px-2.5 py-1 text-xs font-bold text-[#7ee2b8]">{t.ai.free}</span>}
-            </button>
+          {choice('auto', t.ai.auto, t.ai.autoNote)}
+          {PROVIDERS.map((p) => choice(p.id, p.name, p.id === 'gemini' ? t.ai.geminiNote : p.id === 'claude' ? t.ai.claudeNote : !p.needsKey ? t.ai.noKeyNeeded : p.models[0], { text: p.free ? t.ai.free : t.ai.paid, free: p.free }))}
+        </div>
+
+        <div className="mt-5 grid gap-4">
+          {PROVIDERS.filter((p) => p.needsKey).map((p) => (
+            <div key={p.id} className="rounded-2xl bg-white/[0.03] p-3 ring-1 ring-white/10">
+              <div className="mb-2 flex items-center justify-between gap-2">
+                <span className="flex items-center gap-2 font-semibold">
+                  <span className={`size-2.5 rounded-full ${k[p.id] ? 'bg-[#7ee2b8]' : 'bg-white/20'}`} aria-hidden="true" />
+                  {t.ai.keyFor} {p.name}
+                </span>
+                {p.keyUrl && <a href={p.keyUrl} target={extTarget()} rel="noopener noreferrer" className="rounded-lg px-2 py-1 text-sm font-semibold text-[#ffcf7a] underline-offset-4 hover:underline">{p.free ? t.ai.getKey : 'console.anthropic.com'} ↗</a>}
+              </div>
+              <input className="input w-full" type="password" autoComplete="off" value={k[p.id] ?? ''} onChange={(e) => setK({ ...k, [p.id]: e.target.value })} placeholder={p.placeholder} dir="ltr" aria-label={`${t.ai.keyFor} ${p.name}`} />
+              {p.id === 'gemini' && <p className="mt-2 text-xs leading-relaxed text-muted">{t.ai.geminiHelp}</p>}
+            </div>
           ))}
         </div>
-        <div className="mt-3 grid gap-3">
-          <Field label={t.ai.keyLabel}><input className="input" type="password" autoComplete="off" value={k} onChange={(e) => setK(e.target.value.trim())} placeholder={pv === 'gemini' ? 'AIza…' : 'sk-ant-…'} dir="ltr" /></Field>
-          <p className="text-xs leading-relaxed text-muted">{pv === 'gemini' ? t.ai.geminiHelp : t.ai.keyHelp}</p>
-          <Field label={t.ai.model}><input className="input" value={m} onChange={(e) => setM(e.target.value.trim())} dir="ltr" /></Field>
-        </div>
-        <div className="mt-5 flex gap-2">
-          <Btn primary icon="check" className="flex-1" onClick={() => setState({ apiKey: k, provider: pv, model: m || DEFAULT_MODEL[pv], showSettings: false })}>{t.ai.save}</Btn>
+        <div className="sticky bottom-0 mt-5 flex gap-2 bg-[#121722] pt-2">
+          <Btn primary icon="check" className="flex-1" onClick={save}>{t.ai.save}</Btn>
           <Btn onClick={close}>{t.common.cancel}</Btn>
         </div>
       </div>

@@ -1,16 +1,18 @@
 import { gsap } from 'gsap';
 import { ScrollTrigger } from 'gsap/ScrollTrigger';
 import Lenis from 'lenis';
-import { lazy, Suspense, useEffect, useMemo, useState } from 'react';
-import { LangSwitch, newProject, openProject, openSample } from '../App';
+import { lazy, Suspense, useEffect, useRef, useState } from 'react';
+import { newProject, openProject, openSample } from '../App';
+import { ask } from '../ai/run';
 import type { Dict, Lang } from '../i18n';
 import { totalArea } from '../model/geometry';
-import { sampleVilla } from '../model/sample';
-import { setState, useApp } from '../store';
+import { emptyProject } from '../model/sample';
+import { setState, useApp, type AiFile } from '../store';
+import { Composer } from './Composer';
 import { Btn, Icon } from './kit';
 
 gsap.registerPlugin(ScrollTrigger);
-const House3D = lazy(() => import('../three/House3D'));
+const BlueprintScene = lazy(() => import('../three/BlueprintScene'));
 const FEATURE_ICONS = ['upload', 'cube', 'calc', 'palette', 'chat', 'sparkle'];
 
 export function Logo({ size = 30 }: { size?: number }) {
@@ -23,10 +25,10 @@ export function Logo({ size = 30 }: { size?: number }) {
   );
 }
 
-export default function Landing({ t, lang }: { t: Dict; lang: Lang }) {
+export default function Landing({ t }: { t: Dict; lang: Lang }) {
   const projects = useApp((s) => s.projects);
   const [confirming, setConfirming] = useState<string | null>(null);
-  const demo = useMemo(() => sampleVilla(lang), [lang]);
+  const pick = useRef<(() => void) | null>(null);
 
   useEffect(() => {
     const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -38,7 +40,7 @@ export default function Landing({ t, lang }: { t: Dict; lang: Lang }) {
     }
     const ctx = gsap.context(() => {
       if (reduce) return;
-      gsap.from('[data-hero] > *', { y: 30, opacity: 0, duration: 0.9, ease: 'power3.out', stagger: 0.08 });
+      gsap.from('[data-hero] > *', { y: 28, opacity: 0, filter: 'blur(8px)', duration: 1.1, ease: 'power3.out', stagger: 0.12, delay: 0.2 });
       gsap.utils.toArray<HTMLElement>('[data-reveal]').forEach((el) =>
         gsap.from(el.children, { y: 34, opacity: 0, duration: 0.8, ease: 'power3.out', stagger: 0.07, scrollTrigger: { trigger: el, start: 'top 88%', once: true } }),
       );
@@ -50,37 +52,44 @@ export default function Landing({ t, lang }: { t: Dict; lang: Lang }) {
     };
   }, []);
 
+  /** Anything sent from the home page starts a new project and opens the assistant. */
+  const start = (text: string, files: AiFile[]) => {
+    const plan = files.find((f) => f.kind === 'pdf' || f.kind === 'image');
+    const name = plan ? plan.name.replace(/\.[a-z0-9]+$/i, '').slice(0, 40) : text.split(/\s+/).slice(0, 5).join(' ').slice(0, 40) || t.untitled;
+    openProject({ ...emptyProject(name), name });
+    setState({ tab: 'ai' });
+    ask(text, files);
+  };
+
   return (
     <div className="min-h-screen overflow-x-clip">
-      <header className="sticky top-0 z-30 border-b border-white/5 bg-[#0b0f16]/75 backdrop-blur-xl">
-        <div className="mx-auto flex max-w-6xl items-center gap-3 px-4 py-3">
-          <div className="flex flex-1 items-center gap-2.5 text-lg font-extrabold"><Logo /> {t.app}</div>
-          <LangSwitch lang={lang} />
-          <Btn icon="gear" label={t.common.settings} onClick={() => setState({ showSettings: true })} />
-        </div>
-      </header>
+      {/* First screen: a cinematic drawing table with the chat box on top, like a chat app. */}
+      <section className="relative isolate flex min-h-[100dvh] flex-col">
+        <Suspense fallback={<div className="absolute inset-0 -z-10 bg-[#070a12]" />}>
+          <BlueprintScene className="absolute inset-0 -z-10" />
+        </Suspense>
+        <div aria-hidden="true" className="pointer-events-none absolute inset-0 -z-10 bg-[radial-gradient(70%_55%_at_50%_100%,rgba(7,10,18,.96),rgba(7,10,18,.55)_60%,transparent),linear-gradient(to_bottom,rgba(7,10,18,.7),transparent_25%)]" />
 
-      <section className="relative isolate">
-        <div aria-hidden="true" className="absolute inset-0 -z-10 bg-[radial-gradient(60%_60%_at_80%_10%,rgba(240,166,58,.22),transparent),radial-gradient(50%_50%_at_0%_30%,rgba(90,120,255,.15),transparent)]" />
-        <div className="mx-auto grid max-w-6xl items-center gap-8 px-4 pt-10 pb-12 lg:grid-cols-2 lg:pt-16">
-          <div data-hero>
-            <div className="inline-flex items-center gap-2 rounded-full border border-[#f0a63a]/30 bg-[#f0a63a]/10 px-3 py-1.5 text-sm text-[#ffcf7a]"><Icon name="sparkle" size={16} /> {t.tagline}</div>
-            <h1 className="mt-5 text-[42px] leading-[1.08] font-extrabold tracking-tight sm:text-6xl">
-              {t.heroA}{' '}
-              <span className="bg-gradient-to-l from-[#ffd98f] via-[#f0a63a] to-[#ff8a5c] bg-clip-text text-transparent">{t.heroB}</span>
+        <header className="flex items-center gap-3 px-4 pt-[max(.75rem,env(safe-area-inset-top))] pb-2">
+          <div className="flex flex-1 items-center gap-2.5 text-lg font-extrabold"><Logo /> {t.app}</div>
+          <Btn icon="gear" label={t.common.settings} className="border-white/15 bg-black/30 backdrop-blur" onClick={() => setState({ showSettings: true })} />
+        </header>
+
+        <div className="flex flex-1 flex-col justify-end px-4 pb-[max(1.25rem,env(safe-area-inset-bottom))] sm:justify-center">
+          <div data-hero className="mx-auto w-full max-w-2xl">
+            <div className="mb-3 inline-flex items-center gap-2 rounded-full border border-[#f0a63a]/30 bg-black/40 px-3 py-1.5 text-sm text-[#ffcf7a] backdrop-blur"><Icon name="sparkle" size={16} /> {t.tagline}</div>
+            <h1 className="text-[40px] leading-[1.08] font-extrabold tracking-tight drop-shadow-[0_4px_30px_rgba(0,0,0,.9)] sm:text-6xl">
+              <span className="bg-gradient-to-l from-[#fff3dc] via-[#ffd98f] to-[#f0a63a] bg-clip-text text-transparent">{t.home.hello}</span>
             </h1>
-            <p className="mt-5 max-w-xl text-lg leading-relaxed text-soft">{t.heroSub}</p>
-            <div className="mt-7 flex flex-wrap gap-3">
-              <Btn primary icon="plus" className="min-h-[52px] px-6 text-base" onClick={() => newProject(t)}>{t.start}</Btn>
-              <Btn icon="eye" className="min-h-[52px] px-6 text-base" onClick={() => openSample()}>{t.openSample}</Btn>
+            <p className="mt-3 max-w-xl text-[17px] leading-relaxed text-soft drop-shadow-[0_2px_12px_rgba(0,0,0,.9)]">{t.home.sub}</p>
+            <div className="mt-5">
+              <Composer t={t} big pickRef={pick} placeholder={t.home.placeholder} onSend={start} />
             </div>
-          </div>
-          <div className="relative">
-            <div aria-hidden="true" className="absolute -inset-6 -z-10 rounded-[48px] bg-[radial-gradient(closest-side,rgba(240,166,58,.25),transparent)] blur-2xl" />
-            <div className="overflow-hidden rounded-[28px] border border-white/10 shadow-2xl">
-              <Suspense fallback={<div className="h-[380px] animate-pulse bg-white/5" />}>
-                <House3D p={demo} opts={{ roof: true, labels: false, furniture: true, autoRotate: true, site: true, time: 'sunset', view: 'persp' }} className="h-[340px] sm:h-[420px]" />
-              </Suspense>
+            <div className="mt-3 flex flex-wrap gap-2">
+              {t.home.chips.map((c, i) => (
+                <button key={c} type="button" onClick={() => (i === 0 ? pick.current?.() : start(c, []))}
+                  className="min-h-10 rounded-full border border-white/12 bg-black/35 px-3.5 text-sm text-soft backdrop-blur transition-colors hover:border-[#f0a63a]/60 hover:text-text">{c}</button>
+              ))}
             </div>
           </div>
         </div>
@@ -88,8 +97,11 @@ export default function Landing({ t, lang }: { t: Dict; lang: Lang }) {
 
       <section className="mx-auto max-w-6xl px-4 py-10">
         <div className="mb-4 flex items-center justify-between">
-          <h2 className="text-2xl font-bold">{t.projects}</h2>
-          <Btn icon="plus" onClick={() => newProject(t)}>{t.newProject}</Btn>
+          <h2 className="text-2xl font-bold">{t.home.recent}</h2>
+          <div className="flex gap-2">
+            <Btn icon="eye" onClick={() => openSample()}>{t.openSample}</Btn>
+            <Btn icon="plus" onClick={() => newProject(t)}>{t.newProject}</Btn>
+          </div>
         </div>
         <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
           {projects.map((p) => (
@@ -112,6 +124,7 @@ export default function Landing({ t, lang }: { t: Dict; lang: Lang }) {
       </section>
 
       <section className="mx-auto max-w-6xl px-4 py-10">
+        <h2 className="mb-4 text-2xl font-bold">{t.home.more}</h2>
         <div data-reveal className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
           {t.features.map((f, i) => (
             <div key={f.t} className="glass relative overflow-hidden rounded-3xl p-5">

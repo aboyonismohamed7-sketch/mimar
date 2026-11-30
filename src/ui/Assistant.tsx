@@ -1,11 +1,12 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef } from 'react';
 import { parseDesigns, stripBlocks, type Design } from '../ai/claude';
-import { ask } from '../ai/run';
+import { ask, retry } from '../ai/run';
 import type { Dict } from '../i18n';
 import { STYLES } from '../model/styles';
 import type { Project } from '../model/types';
 import { downscale, loadPlanFile, readAsDataURL } from '../pdf';
 import { setState, updateProject, useApp, type AiFile } from '../store';
+import { Composer } from './Composer';
 import { Btn, Icon } from './kit';
 
 export async function fileToAi(f: File): Promise<AiFile> {
@@ -42,23 +43,15 @@ export function DesignCard({ d, t, onApply }: { d: Design; t: Dict; onApply: () 
 export default function Assistant({ p, t }: { p: Project; t: Dict }) {
   const chat = useApp((s) => s.chats[p.id]);
   const busy = useApp((s) => s.aiBusy);
-  const hasKey = useApp((s) => !!s.apiKey);
+  const status = useApp((s) => s.aiStatus);
+  const noKeys = useApp((s) => !Object.values(s.keys).some(Boolean));
   const sel = useApp((s) => s.selectedRoomId);
-  const [text, setText] = useState('');
-  const [files, setFiles] = useState<AiFile[]>([]);
   const list = useRef<HTMLDivElement>(null);
-  const fileRef = useRef<HTMLInputElement>(null);
+  const pick = useRef<(() => void) | null>(null);
 
   useEffect(() => {
     list.current?.scrollTo({ top: list.current.scrollHeight, behavior: 'smooth' });
   }, [chat?.length, busy]);
-
-  const send = (msg = text) => {
-    if (!msg.trim() && !files.length) return;
-    ask(msg.trim() || t.ai.readPlanPrompt, files);
-    setText('');
-    setFiles([]);
-  };
 
   const applyDesign = (d: Design) =>
     updateProject((pp) =>
@@ -68,67 +61,62 @@ export default function Assistant({ p, t }: { p: Project; t: Dict }) {
   const msgs = chat ?? [];
   return (
     <div className="flex h-full flex-col">
-      {!hasKey && (
-        <div className="m-3 flex flex-wrap items-center gap-3 rounded-2xl border border-[#f0a63a]/40 bg-[#f0a63a]/10 p-3 text-sm">
-          <span className="flex-1">{t.ai.needKey}</span>
+      {noKeys && (
+        <div className="mx-3 mt-3 flex flex-wrap items-center gap-3 rounded-2xl border border-[#f0a63a]/40 bg-[#f0a63a]/10 p-3 text-sm">
+          <span className="flex-1">{t.ai.keysHint}</span>
           <Btn icon="gear" onClick={() => setState({ showSettings: true })}>{t.common.settings}</Btn>
         </div>
       )}
       <div ref={list} className="min-h-0 flex-1 overflow-y-auto px-3 py-4" data-lenis-prevent>
         <div className="mx-auto w-full max-w-3xl space-y-3">
-        <Bubble role="assistant" text={t.ai.welcome} />
-        {msgs.map((m, i) => {
-          const designs = m.role === 'assistant' ? parseDesigns(m.text) : [];
-          return (
-            <div key={i}>
-              <Bubble role={m.role} text={m.role === 'assistant' ? stripBlocks(m.text) : m.text} error={m.error} files={m.files?.map((f) => f.name)} />
-              {m.applied && <div className="mt-1 flex items-center gap-1 text-xs text-[#7ee2b8]"><Icon name="check" size={14} /> {t.ai.applied}</div>}
-              {designs.length > 0 && (
-                <div className="mt-2 grid gap-2 sm:grid-cols-3">
-                  {designs.map((d, j) => <DesignCard key={j} d={d} t={t} onApply={() => applyDesign(d)} />)}
-                </div>
-              )}
+          {msgs.length === 0 ? (
+            <div className="flex flex-col items-center pt-6 text-center sm:pt-14">
+              <div className="mb-4 flex size-16 items-center justify-center rounded-3xl bg-gradient-to-br from-[#ffd98f] to-[#e8962c] text-[#1b1206] shadow-[0_10px_40px_-10px_rgba(240,166,58,.8)]"><Icon name="sparkle" size={30} /></div>
+              <h2 className="text-2xl font-extrabold sm:text-3xl">{t.home.hello}</h2>
+              <p className="mt-2 max-w-md text-soft">{t.ai.welcome}</p>
+              <div className="mt-6 flex flex-wrap justify-center gap-2">
+                {t.home.chips.map((c, i) => (
+                  <button key={c} type="button" onClick={() => (i === 0 ? pick.current?.() : ask(c))}
+                    className="min-h-11 rounded-full border border-white/10 bg-white/[0.04] px-4 text-sm text-soft transition-colors hover:border-[#f0a63a]/50 hover:bg-white/[0.08]">{c}</button>
+                ))}
+              </div>
             </div>
-          );
-        })}
-        {busy && (
-          <div className="flex items-center gap-2 text-sm text-muted">
-            <span className="flex gap-1">{[0, 1, 2].map((i) => <span key={i} className="size-1.5 animate-bounce rounded-full bg-[#f0a63a]" style={{ animationDelay: `${i * 120}ms` }} />)}</span>
-            {t.ai.thinking}
-          </div>
-        )}
-        {msgs.length === 0 && (
-          <div className="flex flex-wrap gap-2 pt-2">
-            {t.ai.suggestions.map((s) => (
-              <button key={s} type="button" onClick={() => send(s)} className="min-h-11 rounded-full border border-white/10 bg-white/[0.04] px-4 text-sm text-soft hover:bg-white/[0.08]">{s}</button>
-            ))}
-          </div>
-        )}
+          ) : (
+            msgs.map((m, i) => {
+              const designs = m.role === 'assistant' ? parseDesigns(m.text) : [];
+              return (
+                <div key={i}>
+                  <Bubble role={m.role} text={m.role === 'assistant' ? stripBlocks(m.text) : m.text} error={m.error} files={m.files?.map((f) => f.name)} />
+                  <div className="mt-1 flex flex-wrap items-center gap-3 text-xs">
+                    {m.applied && <span className="flex items-center gap-1 text-[#7ee2b8]"><Icon name="check" size={14} /> {t.ai.applied}</span>}
+                    {m.via && <span className="text-muted">{t.ai.via} {m.via}</span>}
+                    {m.error && m.retry && i === msgs.length - 1 && (
+                      <Btn icon="refresh" className="min-h-10" disabled={busy} onClick={() => retry(m.retry!.text)}>{t.ai.retry}</Btn>
+                    )}
+                    {m.error && <Btn icon="gear" className="min-h-10" onClick={() => setState({ showSettings: true })}>{t.common.settings}</Btn>}
+                  </div>
+                  {designs.length > 0 && (
+                    <div className="mt-2 grid gap-2 sm:grid-cols-3">
+                      {designs.map((d, j) => <DesignCard key={j} d={d} t={t} onApply={() => applyDesign(d)} />)}
+                    </div>
+                  )}
+                </div>
+              );
+            })
+          )}
+          {busy && (
+            <div className="flex items-center gap-2 text-sm text-muted" role="status">
+              <span className="flex gap-1">{[0, 1, 2].map((i) => <span key={i} className="size-1.5 animate-bounce rounded-full bg-[#f0a63a]" style={{ animationDelay: `${i * 120}ms` }} />)}</span>
+              {status ? `${t.ai.trying} ${status}…` : t.ai.thinking}
+            </div>
+          )}
         </div>
       </div>
-      <form onSubmit={(e) => { e.preventDefault(); send(); }} className="border-t border-white/5 bg-[#0d1118]/90 p-3 backdrop-blur-xl">
+      <div className="border-t border-white/5 bg-[#0b0f16]/80 p-3 pb-[max(.75rem,env(safe-area-inset-bottom))] backdrop-blur-xl">
         <div className="mx-auto w-full max-w-3xl">
-        {files.length > 0 && (
-          <div className="mb-2 flex flex-wrap gap-2">
-            {files.map((f, i) => (
-              <span key={i} className="flex items-center gap-1.5 rounded-lg bg-white/[0.06] px-2.5 py-1 text-xs">
-                <Icon name={f.kind === 'pdf' ? 'plan' : 'camera'} size={14} /> {f.name}
-                <button type="button" aria-label="remove" onClick={() => setFiles(files.filter((_, j) => j !== i))}><Icon name="close" size={14} /></button>
-              </span>
-            ))}
-          </div>
-        )}
-        <div className="flex items-end gap-2">
-          <Btn icon="clip" label={t.ai.attach} onClick={() => fileRef.current?.click()} />
-          <input ref={fileRef} type="file" accept="application/pdf,image/*" multiple className="hidden"
-            onChange={async (e) => { const fs = Array.from(e.target.files ?? []); e.target.value = ''; setFiles([...files, ...(await Promise.all(fs.map(fileToAi)))]); }} />
-          <textarea value={text} onChange={(e) => setText(e.target.value)} rows={1} placeholder={t.ai.placeholder} dir="auto"
-            onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send(); } }}
-            className="input max-h-32 min-h-11 flex-1 resize-none py-2.5" />
-          <Btn type="submit" primary icon="send" label={t.ai.send} busy={busy} className="rtl:[&_svg]:-scale-x-100" />
+          <Composer t={t} busy={busy} pickRef={pick} onSend={(text, files) => ask(text, files)} />
         </div>
-        </div>
-      </form>
+      </div>
     </div>
   );
 }
