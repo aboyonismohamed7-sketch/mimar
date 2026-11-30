@@ -143,7 +143,7 @@ const en = {
     suggestions: ['Make the kitchen 1 m wider', 'How much steel do I need and why?', 'Suggest a design for the living room', 'Add a third bedroom next to bedroom 2'],
     readPlanPrompt: 'Read this plan and convert it into rooms with dimensions in metres, plus doors and windows.',
   },
-  common: { close: 'Close', cancel: 'Cancel', settings: 'Settings', back: 'Back', save: 'Save', language: 'Language', loading: 'Loading…', install: 'Install app' },
+  common: { delete: 'Delete', close: 'Close', cancel: 'Cancel', settings: 'Settings', back: 'Back', save: 'Save', language: 'Language', loading: 'Loading…', install: 'Install app' },
 };
 
 export type Dict = typeof en;
@@ -288,7 +288,7 @@ const ar: Dict = {
     suggestions: ['كبّر المطبخ متر', 'كم حديد بدي وليش؟', 'اقترح تصميم للصالون', 'زيد غرفة نوم تالتة جنب غرفة النوم 2'],
     readPlanPrompt: 'اقرأ هاي الخريطة وحوّلها لغرف بمقاسات بالمتر، مع الأبواب والشبابيك.',
   },
-  common: { close: 'سكّر', cancel: 'إلغاء', settings: 'الإعدادات', back: 'رجوع', save: 'حفظ', language: 'اللغة', loading: 'عم يحمّل…', install: 'ثبّت التطبيق' },
+  common: { delete: 'احذف', close: 'سكّر', cancel: 'إلغاء', settings: 'الإعدادات', back: 'رجوع', save: 'حفظ', language: 'اللغة', loading: 'عم يحمّل…', install: 'ثبّت التطبيق' },
 };
 
 const he: Dict = {
@@ -431,7 +431,7 @@ const he: Dict = {
     suggestions: ['הגדל את המטבח במטר', 'כמה ברזל צריך ולמה?', 'הצע עיצוב לסלון', 'הוסף חדר שינה שלישי ליד חדר שינה 2'],
     readPlanPrompt: 'קרא את התוכנית הזו והפוך אותה לחדרים עם מידות במטרים, כולל דלתות וחלונות.',
   },
-  common: { close: 'סגירה', cancel: 'ביטול', settings: 'הגדרות', back: 'חזרה', save: 'שמירה', language: 'שפה', loading: 'טוען…', install: 'התקנת האפליקציה' },
+  common: { delete: 'מחיקה', close: 'סגירה', cancel: 'ביטול', settings: 'הגדרות', back: 'חזרה', save: 'שמירה', language: 'שפה', loading: 'טוען…', install: 'התקנת האפליקציה' },
 };
 
 export const DICTS: Record<Lang, Dict> = { en, ar, he };

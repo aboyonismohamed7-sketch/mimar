@@ -3,6 +3,7 @@ import { DEFAULT_MODEL, type Provider } from './ai/claude';
 import { ask } from './ai/run';
 import { DICTS, LANG_LABEL, LANGS, RTL, type Dict, type Lang } from './i18n';
 import { totalArea } from './model/geometry';
+import { relocalize } from './model/relocalize';
 import { takeoff } from './model/quantities';
 import { emptyProject, sampleVilla } from './model/sample';
 import type { Project } from './model/types';
@@ -45,7 +46,7 @@ export function LangSwitch({ lang }: { lang: Lang }) {
   return (
     <div role="group" aria-label="Language" className="flex gap-1 rounded-xl border border-white/10 bg-white/[0.03] p-1">
       {LANGS.map((l) => (
-        <button key={l} type="button" lang={l} aria-pressed={l === lang} onClick={() => setState({ lang: l })}
+        <button key={l} type="button" lang={l} aria-pressed={l === lang} onClick={() => setState((s) => ({ lang: l, projects: s.projects.map((p) => relocalize(p, l)) }))}
           className={`min-h-9 min-w-11 rounded-lg px-2.5 text-sm font-semibold ${l === lang ? 'bg-white text-[#0b0f16]' : 'text-muted hover:text-text'}`}>{LANG_LABEL[l]}</button>
       ))}
     </div>

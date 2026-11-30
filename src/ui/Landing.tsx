@@ -1,7 +1,7 @@
 import { gsap } from 'gsap';
 import { ScrollTrigger } from 'gsap/ScrollTrigger';
 import Lenis from 'lenis';
-import { lazy, Suspense, useEffect, useMemo } from 'react';
+import { lazy, Suspense, useEffect, useMemo, useState } from 'react';
 import { LangSwitch, newProject, openProject, openSample } from '../App';
 import type { Dict, Lang } from '../i18n';
 import { totalArea } from '../model/geometry';
@@ -25,6 +25,7 @@ export function Logo({ size = 30 }: { size?: number }) {
 
 export default function Landing({ t, lang }: { t: Dict; lang: Lang }) {
   const projects = useApp((s) => s.projects);
+  const [confirming, setConfirming] = useState<string | null>(null);
   const demo = useMemo(() => sampleVilla(lang), [lang]);
 
   useEffect(() => {
@@ -92,14 +93,18 @@ export default function Landing({ t, lang }: { t: Dict; lang: Lang }) {
         </div>
         <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
           {projects.map((p) => (
-            <li key={p.id}>
-              <button type="button" onClick={() => openProject(p)} className="glass flex w-full items-center gap-3 rounded-2xl p-4 text-start transition-transform hover:-translate-y-0.5">
+            <li key={p.id} className="relative">
+              <button type="button" onClick={() => openProject(p)} className="glass flex w-full items-center gap-3 rounded-2xl p-4 pe-14 text-start transition-transform hover:-translate-y-0.5">
                 <div className="flex size-12 flex-none items-center justify-center rounded-xl bg-[#f0a63a]/15 text-[#ffcf7a]"><Icon name="plan" size={22} /></div>
                 <div className="min-w-0 flex-1">
                   <div className="truncate font-bold">{p.name}</div>
                   <div className="num text-sm text-muted"><bdi>{totalArea(p).toFixed(0)} m²</bdi> · {p.rooms.length} {t.rooms}</div>
                 </div>
-                <span className="text-muted rtl:-scale-x-100"><Icon name="back" /></span>
+              </button>
+              <button type="button" aria-label={`${t.common.delete} ${p.name}`}
+                onClick={() => { if (confirming === p.id) { setState((s) => ({ projects: s.projects.filter((x) => x.id !== p.id) })); setConfirming(null); } else setConfirming(p.id); }}
+                className={`absolute end-2 top-1/2 flex h-11 -translate-y-1/2 items-center justify-center gap-1 rounded-xl px-3 text-sm font-semibold ${confirming === p.id ? 'bg-[#ff6b6b] text-white' : 'text-muted hover:bg-white/5 hover:text-[#ff8a8a]'}`}>
+                <Icon name="trash" />{confirming === p.id && t.common.delete}
               </button>
             </li>
           ))}

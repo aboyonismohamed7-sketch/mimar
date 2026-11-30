@@ -97,3 +97,20 @@ describe('floors', () => {
     expect(floorRooms(p, 2)).toHaveLength(floorRooms(p, 0).length);
   });
 });
+
+describe('relocalize', () => {
+  it('translates default names but keeps names the user typed', async () => {
+    const { relocalize } = await import('./relocalize');
+    const { sampleVilla } = await import('./sample');
+    const v = sampleVilla('ar');
+    const en = relocalize(v, 'en');
+    expect(en.name).toBe('Sample villa (2 floors)');
+    expect(en.rooms.find((r) => r.id === 'kit')!.name).toBe('Kitchen');
+    const custom = { ...v, id: 'x', name: 'بيت أبو محمد', rooms: [{ ...v.rooms[0], id: 'r1', name: 'غرفة نوم', type: 'bedroom' as const }, { ...v.rooms[1], id: 'r2', name: 'غرفة الجدة', type: 'bedroom' as const }] };
+    const he = relocalize(custom, 'he');
+    expect(he.name).toBe('بيت أبو محمد');
+    expect(he.rooms[0].name).toBe('חדר שינה');
+    expect(he.rooms[1].name).toBe('غرفة الجدة');
+    expect(relocalize({ ...custom, name: 'مشروع جديد' }, 'en').name).toBe('New project');
+  });
+});

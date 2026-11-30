@@ -1,6 +1,6 @@
 import type { Opening, Project, Room } from './types';
 
-const NAMES = {
+export const NAMES = {
   en: { name: 'Sample apartment', liv: 'Living', kit: 'Kitchen', din: 'Dining', cor: 'Corridor', mb: 'Master bedroom', bth1: 'Bath', bth2: 'Guest WC', b2: 'Bedroom 2', bal: 'Balcony' },
   ar: { name: 'شقة نموذجية', liv: 'الصالون', kit: 'المطبخ', din: 'السفرة', cor: 'الممر', mb: 'غرفة النوم الرئيسية', bth1: 'الحمّام', bth2: 'حمّام الضيوف', b2: 'غرفة نوم 2', bal: 'البرندة' },
   he: { name: 'דירה לדוגמה', liv: 'סלון', kit: 'מטבח', din: 'פינת אוכל', cor: 'מסדרון', mb: 'חדר שינה הורים', bth1: 'אמבטיה', bth2: 'שירותי אורחים', b2: 'חדר שינה 2', bal: 'מרפסת' },
@@ -55,7 +55,7 @@ export function emptyProject(name: string): Project {
   return { id: Math.random().toString(36).slice(2, 9), name, floors: 1, floorHeight: 3, style: 'modern', updatedAt: Date.now(), rooms: [], openings: [] };
 }
 
-const VILLA_NAMES = {
+export const VILLA_NAMES = {
   en: { name: 'Sample villa (2 floors)', liv: 'Living', kit: 'Kitchen', hall: 'Hall & stairs', maj: 'Guest room', ent: 'Entrance', wc: 'Guest WC', off: 'Office',
     mb: 'Master bedroom', mbth: 'Master bath', drs: 'Dressing', b2: 'Bedroom 2', hall1: 'Upper hall', b3: 'Bedroom 3', bth2: 'Bath', fam: 'Family room', bal: 'Balcony' },
   ar: { name: 'فيلا نموذجية (طابقين)', liv: 'الصالون', kit: 'المطبخ', hall: 'الصالة والدرج', maj: 'المجلس', ent: 'المدخل', wc: 'حمّام الضيوف', off: 'المكتب',
